@@ -29,131 +29,132 @@
       </button>
     </div>
 
-    <!-- ============ ПУЛЬТ ============ -->
+    <!-- ============ ПУЛЬТ (по фото настоящего Hazard 7007) ============ -->
     <svg class="panel" id="panel" viewBox="0 0 640 400" role="group" aria-label="Пульт Premier Hazard 7007">
       <defs>
         <linearGradient id="gBody" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#2b2c2f"/>
-          <stop offset=".08" stop-color="#1a1b1d"/>
+          <stop offset="0" stop-color="#2a2a2c"/>
+          <stop offset=".06" stop-color="#161617"/>
+          <stop offset="1" stop-color="#080808"/>
+        </linearGradient>
+        <radialGradient id="gFace" cx=".3" cy=".15" r="1.1">
+          <stop offset="0" stop-color="#1d1c1f"/>
+          <stop offset=".6" stop-color="#121113"/>
           <stop offset="1" stop-color="#0a0a0b"/>
-        </linearGradient>
+        </radialGradient>
         <linearGradient id="gEar" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#26272a"/>
-          <stop offset="1" stop-color="#0c0c0d"/>
+          <stop offset="0" stop-color="#232325"/>
+          <stop offset="1" stop-color="#0a0a0a"/>
         </linearGradient>
-        <linearGradient id="gFace" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#141517"/>
-          <stop offset="1" stop-color="#0d0e0f"/>
+        <radialGradient id="gSkirt" cx=".45" cy=".35" r=".7">
+          <stop offset="0" stop-color="#2e2f33"/>
+          <stop offset=".7" stop-color="#111214"/>
+          <stop offset="1" stop-color="#030303"/>
+        </radialGradient>
+        <radialGradient id="gCap" cx=".35" cy=".28" r=".85">
+          <stop offset="0" stop-color="#3d3f44"/>
+          <stop offset=".5" stop-color="#18191b"/>
+          <stop offset="1" stop-color="#070707"/>
+        </radialGradient>
+        <linearGradient id="gBar" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#050505"/>
+          <stop offset=".45" stop-color="#2c2d31"/>
+          <stop offset=".55" stop-color="#3a3b40"/>
+          <stop offset="1" stop-color="#060606"/>
         </linearGradient>
-        <radialGradient id="gSkirt" cx=".5" cy=".42" r=".6">
-          <stop offset="0" stop-color="#3a3c40"/>
-          <stop offset=".75" stop-color="#16171a"/>
-          <stop offset="1" stop-color="#060607"/>
-        </radialGradient>
-        <radialGradient id="gCap" cx=".38" cy=".3" r=".8">
-          <stop offset="0" stop-color="#505359"/>
-          <stop offset=".45" stop-color="#232427"/>
-          <stop offset="1" stop-color="#0e0f10"/>
-        </radialGradient>
         <linearGradient id="gKey" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#ffffff"/>
-          <stop offset=".6" stop-color="#eeeeea"/>
-          <stop offset="1" stop-color="#cfcfc8"/>
+          <stop offset="0" stop-color="#fbf8ee"/>
+          <stop offset=".65" stop-color="#ece6d4"/>
+          <stop offset="1" stop-color="#cdc5ae"/>
         </linearGradient>
-        <filter id="fNoise" x="0" y="0" width="100%" height="100%">
-          <feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="7"/>
-          <feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .9 0"/>
+        <filter id="fGrain" x="0" y="0" width="100%" height="100%">
+          <feTurbulence type="fractalNoise" baseFrequency="1.4" numOctaves="2" seed="3"/>
+          <feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1.2 -.35"/>
           <feComposite in2="SourceGraphic" operator="in"/>
         </filter>
-        <filter id="fShadow" x="-30%" y="-30%" width="160%" height="170%">
-          <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#000" flood-opacity=".85"/>
+        <filter id="fShadow" x="-40%" y="-40%" width="180%" height="190%">
+          <feDropShadow dx="2" dy="6" stdDeviation="5" flood-color="#000" flood-opacity=".9"/>
         </filter>
-        <filter id="fGlow" x="-200%" y="-200%" width="500%" height="500%">
-          <feGaussianBlur stdDeviation="3"/>
-        </filter>
+        <filter id="fSoft"><feGaussianBlur stdDeviation=".35"/></filter>
       </defs>
 
       <!-- крепёжные уши -->
-      <rect x="6" y="138" width="628" height="124" rx="14" fill="url(#gEar)" stroke="#000" stroke-width="2"/>
-      <rect x="22" y="178" width="24" height="44" rx="12" fill="#030303"/>
-      <rect x="594" y="178" width="24" height="44" rx="12" fill="#030303"/>
+      <rect x="6" y="226" width="60" height="110" rx="8" fill="url(#gEar)" stroke="#000" stroke-width="2"/>
+      <rect x="574" y="226" width="60" height="110" rx="8" fill="url(#gEar)" stroke="#000" stroke-width="2"/>
+      <rect x="20" y="262" width="16" height="38" rx="8" fill="#020202"/>
+      <rect x="604" y="262" width="16" height="38" rx="8" fill="#020202"/>
       <!-- корпус -->
-      <rect x="58" y="12" width="524" height="376" rx="24" fill="url(#gBody)" stroke="#000" stroke-width="3"/>
-      <rect x="61" y="15" width="518" height="370" rx="22" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="2"/>
-      <rect x="76" y="30" width="488" height="340" rx="14" fill="url(#gFace)" stroke="#000" stroke-width="2"/>
-      <rect x="76" y="30" width="488" height="340" rx="14" fill="#fff" filter="url(#fNoise)" opacity=".045"/>
+      <rect x="40" y="14" width="560" height="372" rx="20" fill="url(#gBody)" stroke="#000" stroke-width="3"/>
+      <rect x="43" y="17" width="554" height="366" rx="18" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="1.5"/>
+      <rect x="50" y="26" width="540" height="350" rx="12" fill="url(#gFace)"/>
+      <rect x="50" y="26" width="540" height="350" rx="12" fill="#fff" filter="url(#fGrain)" opacity=".05"/>
 
-      <!-- шелкография -->
-      <g class="silk" fill="none" stroke="#e6e6df" stroke-width="2.2" stroke-linejoin="round">
-        <rect x="92" y="46" width="456" height="308" rx="8"/>
-        <path d="M92 270 H372 M372 270 V354 M372 270 H548"/>
-        <path d="M200 270 V354"/>
+      <!-- золотая шелкография -->
+      <g class="gold-line" fill="none" stroke-width="2.4" stroke-linejoin="round" filter="url(#fSoft)">
+        <rect x="64" y="40" width="512" height="322" rx="9"/>
+        <path d="M64 266 H182 V362 M182 266 H576"/>
+        <path d="M352 266 V362 M464 266 V362"/>
       </g>
 
       <!-- OFF/VOL -->
-      <g class="silk-text">
-        <text x="180" y="256" text-anchor="middle" font-size="16">OFF/VOL</text>
-      </g>
-      <g id="volScale"></g>
-      <circle id="pwrLed" class="led" cx="164" cy="234" r="4.5"/>
-      <circle cx="196" cy="234" r="3.5" fill="#e6e6df" opacity=".85"/>
-      <g id="volKnob" class="knob" transform="translate(180 150)">
-        <circle r="74" fill="transparent"/>
-        <circle r="56" fill="#000" opacity=".55" filter="url(#fShadow)"/>
-        <circle r="54" fill="url(#gSkirt)"/>
-        <circle r="51" fill="none" stroke="#000" stroke-width="6" stroke-dasharray="2.6 2.4" opacity=".6"/>
-        <circle r="51" fill="none" stroke="#5a5d63" stroke-width="1" stroke-dasharray="1 4" opacity=".6"/>
-        <circle r="40" fill="url(#gCap)" stroke="#000" stroke-width="1.5"/>
+      <circle id="pwrLed" class="led" cx="98" cy="228" r="5.5"/>
+      <text class="gold-text" x="160" y="254" text-anchor="middle" font-size="21">OFF/VOL</text>
+      <g id="volKnob" class="knob" transform="translate(168 138)">
+        <circle r="76" fill="transparent"/>
+        <circle r="58" fill="#000" opacity=".6" filter="url(#fShadow)"/>
+        <circle r="56" fill="url(#gSkirt)"/>
+        <g id="volKnurl" opacity=".75"></g>
+        <circle r="44" fill="url(#gCap)" stroke="#000" stroke-width="1.5"/>
+        <ellipse cx="-12" cy="-16" rx="22" ry="12" fill="#fff" opacity=".05"/>
         <g class="rot" id="volRot">
-          <rect x="-3.2" y="-53" width="6.4" height="36" rx="3.2" fill="#f4f4ef"/>
+          <circle cx="0" cy="-35" r="5.2" fill="#f6f6f0"/>
         </g>
       </g>
 
       <!-- переключатель режимов -->
       <g id="modeMarks"></g>
-      <g id="modeKnob" class="knob" transform="translate(436 150)">
-        <circle r="86" fill="transparent"/>
-        <circle r="70" fill="#000" opacity=".55" filter="url(#fShadow)"/>
+      <g id="modeKnob" class="knob" transform="translate(440 140)">
+        <circle r="92" fill="transparent"/>
+        <circle r="70" fill="#000" opacity=".6" filter="url(#fShadow)"/>
         <circle r="68" fill="url(#gSkirt)"/>
-        <circle r="65" fill="none" stroke="#000" stroke-width="7" stroke-dasharray="3 2.6" opacity=".6"/>
-        <circle r="65" fill="none" stroke="#5a5d63" stroke-width="1" stroke-dasharray="1 4.6" opacity=".6"/>
-        <circle r="52" fill="url(#gCap)" stroke="#000" stroke-width="1.5"/>
+        <g id="modeKnurl" opacity=".8"></g>
+        <circle r="54" fill="url(#gCap)" stroke="#000" stroke-width="1.5"/>
         <g class="rot" id="modeRot">
-          <rect x="-3.6" y="-67" width="7.2" height="46" rx="3.6" fill="#f4f4ef"/>
+          <rect x="-11" y="-66" width="22" height="132" rx="9" fill="url(#gBar)" stroke="#000" stroke-width="1.5"/>
+          <rect x="-2.6" y="-64" width="5.2" height="20" rx="2.6" fill="#f6f6f0"/>
         </g>
+        <ellipse cx="-16" cy="-22" rx="26" ry="13" fill="#fff" opacity=".04"/>
       </g>
 
       <!-- гнездо тангенты -->
       <g>
-        <rect x="114" y="288" width="64" height="50" rx="5" fill="#050505" stroke="#2c2d30" stroke-width="2"/>
-        <rect x="126" y="298" width="40" height="30" rx="2" fill="#0f0f10"/>
-        <g stroke="#b08d3a" stroke-width="1.6">
-          <path d="M134 300v8M140 300v8M146 300v8M152 300v8M158 300v8"/>
-        </g>
-        <path id="jackCord" d="M146 328 V338" stroke="#0a0a0a" stroke-width="12"/>
+        <rect x="84" y="284" width="82" height="62" rx="4" fill="#d9d6cc"/>
+        <rect x="92" y="292" width="66" height="48" rx="3" fill="#060606"/>
+        <rect x="104" y="296" width="42" height="12" fill="#121212"/>
+        <g stroke="#b8923c" stroke-width="1.8"><path d="M110 297v9M117 297v9M124 297v9M131 297v9M138 297v9"/></g>
+        <rect x="114" y="332" width="22" height="8" fill="#121212"/>
       </g>
 
       <!-- логотип -->
-      <g class="silk-text">
-        <text x="286" y="303" text-anchor="middle" font-size="19" font-style="italic" font-weight="900" letter-spacing="1">PREMIER</text>
-        <text x="286" y="326" text-anchor="middle" font-size="19" font-style="italic" font-weight="900" letter-spacing="1">HAZARD</text>
-        <text x="286" y="346" text-anchor="middle" font-size="13" letter-spacing="2">7007</text>
+      <g>
+        <rect class="gold-line" x="204" y="282" width="128" height="50" rx="7" fill="none" stroke-width="2.4"/>
+        <text class="gold-text" x="268" y="303" text-anchor="middle" font-size="16" letter-spacing="1">PREMIER</text>
+        <text class="gold-text" x="268" y="324" text-anchor="middle" font-size="16" letter-spacing="1">HAZARD</text>
+        <text class="gold-text" x="268" y="354" text-anchor="middle" font-size="18">7007</text>
       </g>
 
       <!-- MAN / HORN -->
-      <g class="silk-text">
-        <text x="420" y="290" text-anchor="middle" font-size="13">MAN</text>
-        <text x="500" y="290" text-anchor="middle" font-size="13">HORN</text>
-      </g>
+      <text class="gold-text" x="408" y="290" text-anchor="middle" font-size="18">MAN</text>
+      <text class="gold-text" x="520" y="290" text-anchor="middle" font-size="18">HORN</text>
       <g id="keyMan" class="key" data-hold="man">
-        <rect x="384" y="290" width="72" height="62" fill="transparent"/>
-        <rect x="392" y="304" width="56" height="44" rx="6" fill="#77776f"/>
-        <g class="cap"><rect x="392" y="298" width="56" height="44" rx="6" fill="url(#gKey)" stroke="#9a9a92" stroke-width="1"/></g>
+        <rect x="362" y="276" width="92" height="84" fill="transparent"/>
+        <rect x="376" y="306" width="64" height="48" rx="5" fill="#6d6757"/>
+        <g class="cap"><rect x="376" y="298" width="64" height="50" rx="5" fill="url(#gKey)" stroke="#8f876f" stroke-width="1"/></g>
       </g>
       <g id="keyHorn" class="key" data-hold="horn">
-        <rect x="464" y="290" width="72" height="62" fill="transparent"/>
-        <rect x="472" y="304" width="56" height="44" rx="6" fill="#77776f"/>
-        <g class="cap"><rect x="472" y="298" width="56" height="44" rx="6" fill="url(#gKey)" stroke="#9a9a92" stroke-width="1"/></g>
+        <rect x="474" y="276" width="92" height="84" fill="transparent"/>
+        <rect x="488" y="306" width="64" height="48" rx="5" fill="#6d6757"/>
+        <g class="cap"><rect x="488" y="298" width="64" height="50" rx="5" fill="url(#gKey)" stroke="#8f876f" stroke-width="1"/></g>
       </g>
     </svg>
 
@@ -193,8 +194,6 @@
         <rect x="70" y="128" width="120" height="150" rx="30" fill="url(#pGrille)" stroke="#000" stroke-width="2"/>
         <rect x="70" y="128" width="120" height="150" rx="30" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="2"/>
         <circle id="txLed" class="led led-tx" cx="130" cy="306" r="5"/>
-        <text x="130" y="334" text-anchor="middle" class="mic-txt" font-size="14">PTT</text>
-        <text x="130" y="356" text-anchor="middle" class="mic-sub" font-size="11">держи и говори</text>
       </svg>
     </div>
 
@@ -220,12 +219,9 @@
       </section>
 
       <section class="group">
-        <h3>Тембр</h3>
-        <div class="seg" id="segTimbre">
-          <button type="button" data-v="horn" class="on">Рупор СГУ</button>
-          <button type="button" data-v="clean">Чистый тон</button>
-        </div>
-        <p class="note">«Рупор» — прямоугольный сигнал усилителя через эмуляцию рупорного динамика, как звучит блок на машине. «Чистый» — мягкий синус.</p>
+        <h3>Звуки — записи с настоящего Hazard 7007</h3>
+        <div id="variants"></div>
+        <p class="note">Все тоны вырезаны из видео с живым блоком. WAIL, YELP, PULSAR и HORN — как есть, петлёй. HI-LO и ручной вой MAN — из записанного тона блока.</p>
       </section>
 
       <section class="group">

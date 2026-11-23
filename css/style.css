@@ -3,6 +3,7 @@
   --text: #e9ebef;
   --dim: #80858e;
   --silk: #e6e6df;
+  --gold: #e2b93f;
   --yellow: #f6c400;
   --red: #ff2a1f;
   --green: #35e07a;
@@ -79,6 +80,15 @@ button { font: inherit; color: inherit; }
   touch-action: none;
   overflow: visible;
 }
+.gold-line { stroke: var(--gold); }
+.gold-text {
+  fill: var(--gold);
+  font-family: "Arial Narrow", "Roboto Condensed", "Helvetica Neue", Arial, sans-serif;
+  font-weight: 800;
+  letter-spacing: .02em;
+  cursor: default;
+}
+#modeMarks .gold-text { cursor: pointer; }
 .silk-text text, .silk-label {
   fill: var(--silk);
   font-family: "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
@@ -90,11 +100,12 @@ button { font: inherit; color: inherit; }
 .knob .rot { transform-box: view-box; transform-origin: 0 0; transition: transform .16s cubic-bezier(.3,1.5,.55,1); }
 .knob.drag .rot { transition: none; }
 
-.led { fill: #3a0f0c; transition: fill .15s; }
-.led.on { fill: #ff3a2a; filter: drop-shadow(0 0 4px #ff3a2a) drop-shadow(0 0 8px rgba(255,58,42,.7)); }
+.led { fill: #5a4a12; transition: fill .15s; }
+.led.on { fill: #ffd21f; filter: drop-shadow(0 0 4px #ffd21f) drop-shadow(0 0 9px rgba(255,210,31,.8)); }
 .led-tx { fill: #0f2a19; }
 .led-tx.on { fill: var(--green); filter: drop-shadow(0 0 4px var(--green)) drop-shadow(0 0 8px rgba(53,224,122,.6)); }
-.mode-dot { fill: var(--silk); opacity: .9; }
+.mode-dot { fill: var(--gold); transition: fill .15s; }
+.mode-dot.on { fill: #ffe14a; filter: drop-shadow(0 0 4px #ffd21f); }
 
 .key { cursor: pointer; }
 .key .cap { transition: transform .05s; }
@@ -175,6 +186,7 @@ button { font: inherit; color: inherit; }
 .keys { margin: 0; padding-left: 18px; font-size: 13px; color: var(--dim); line-height: 1.8; }
 kbd { font-family: ui-monospace, Menlo, monospace; font-size: 11px; padding: 1px 5px; border-radius: 4px; background: #22252b; color: var(--text); border: 1px solid #30343b; }
 
+.var-row { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; font-size: 13px; color: #c3c6cc; }
 .haptic { position: fixed; left: -100px; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 
 /* ---------- альбомная ориентация ---------- */

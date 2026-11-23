@@ -1,11 +1,16 @@
-import { Engine, TONE } from './engine.js';
+import { Engine, TONE, VARIANTS } from './engine.js';
 
 // Положения переключателя — как на пульте Hazard 7007
 const MODES = ['HI-LO', 'YELP', 'WAIL', 'STANDBY', 'PA', 'RADIO'];
-const MODE_ANG = [-30, -60, -90, -120, -150, -180];
+// точки-метки положений, как напечатано на пульте
+const MODE_C = { x: 440, y: 140 };
+const MODE_DOTS = [[364, 80], [350, 116], [350, 160], [362, 200], [412, 226], [480, 222]];
+const MODE_ANG = MODE_DOTS.map(([x, y], i) => {
+  const a = Math.atan2(x - MODE_C.x, -(y - MODE_C.y)) * 180 / Math.PI;
+  return i === 5 && a > 0 ? a - 360 : a;
+});
 const SIREN_MODES = new Set([0, 1, 2]);
-const MODE_C = { x: 436, y: 150 };
-const VOL_C = { x: 180, y: 150 };
+const VOL_C = { x: 168, y: 138 };
 const VOL_OFF = -150, VOL_MIN = -120, VOL_MAX = 150;
 
 const $ = (id) => document.getElementById(id);
@@ -25,7 +30,7 @@ const state = {
   alt: false,
   holds: { man: new Set(), horn: new Set(), ptt: new Set() },
   volume: store.get('volume', 0.7),
-  timbre: store.get('timbre', 'horn'),
+  variant: store.get('variant', {}),
   micDb: store.get('micDb', 18),
   wake: store.get('wake', true),
   haptic: store.get('haptic', true),
@@ -38,7 +43,6 @@ if (!(state.mode >= 0 && state.mode < MODES.length)) state.mode = 3;
 if (!(state.volume > 0.02)) state.volume = 0.7;
 engine.opts.volume = state.volume;
 engine.opts.micDb = state.micDb;
-engine.opts.horn = state.timbre === 'horn';
 
 const held = (k) => state.holds[k].size > 0;
 
@@ -86,33 +90,32 @@ function el(tag, attrs, parent) {
 }
 
 // метки режимов
+const LABELS = ['HILO', 'YELP', 'WAIL', 'STANDBY', 'PA', 'RADIO'];
 const modeMarks = $('modeMarks');
 MODES.forEach((name, i) => {
-  const a = MODE_ANG[i];
-  const d = polar(MODE_C, 86, a);
-  el('circle', { cx: d.x, cy: d.y, r: 3.6, class: 'mode-dot' }, modeMarks);
-  let t;
-  if (a === -180) t = el('text', { x: d.x, y: d.y + 22, 'text-anchor': 'middle', 'font-size': 15, class: 'silk-label' }, modeMarks);
-  else t = el('text', { x: d.x - 10, y: d.y + 5.5, 'text-anchor': 'end', 'font-size': 15, class: 'silk-label' }, modeMarks);
-  t.textContent = name;
-  // широкая зона касания вокруг надписи
-  const bb = { w: name.length * 10 + 30, h: 30 };
-  const hx = a === -180 ? d.x - bb.w / 2 : d.x - bb.w + 8;
-  const hy = a === -180 ? d.y : d.y - bb.h / 2;
-  const hit = el('rect', { x: hx, y: hy, width: bb.w, height: bb.h, fill: 'transparent', class: 'hit' }, modeMarks);
+  const [dx, dy] = MODE_DOTS[i];
+  el('circle', { cx: dx, cy: dy, r: 4.2, class: 'mode-dot', id: 'md' + i }, modeMarks);
+  const below = i >= 4;
+  const t = el('text', below
+    ? { x: dx, y: dy + 25, 'text-anchor': 'middle', 'font-size': 20, class: 'gold-text' }
+    : { x: dx - 11, y: dy + 7, 'text-anchor': 'end', 'font-size': 20, class: 'gold-text' }, modeMarks);
+  t.textContent = LABELS[i];
+  const w = LABELS[i].length * 14 + 26, h = 34;
+  const hit = el('rect', below
+    ? { x: dx - w / 2, y: dy - 6, width: w, height: h + 4, fill: 'transparent', class: 'hit' }
+    : { x: dx - w, y: dy - h / 2, width: w + 10, height: h, fill: 'transparent', class: 'hit' }, modeMarks);
   for (const n of [t, hit]) n.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); selectMode(i, true); });
 });
 
-// шкала громкости
-const volScale = $('volScale');
-for (let a = VOL_MIN; a <= VOL_MAX + 0.1; a += 27) {
-  const d = polar(VOL_C, 66, a);
-  el('circle', { cx: d.x, cy: d.y, r: a === VOL_MIN || a >= VOL_MAX - 1 ? 2.8 : 2, fill: '#e6e6df', opacity: .8 }, volScale);
+// рифление ручек
+function knurl(g, r1, r2, n) {
+  for (let i = 0; i < n; i++) {
+    const a = i / n * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
+    el('line', { x1: c * r1, y1: sn * r1, x2: c * r2, y2: sn * r2, stroke: i % 2 ? '#000' : '#3a3b40', 'stroke-width': 1.6 }, g);
+  }
 }
-{
-  const d = polar(VOL_C, 66, VOL_OFF);
-  el('path', { d: `M${d.x - 4} ${d.y - 4} L${d.x + 4} ${d.y + 4} M${d.x + 4} ${d.y - 4} L${d.x - 4} ${d.y + 4}`, stroke: '#e6e6df', 'stroke-width': 2, opacity: .8 }, volScale);
-}
+knurl($('volKnurl'), 45, 55, 72);
+knurl($('modeKnurl'), 55, 67, 90);
 
 // ---------------------------------------------------------------- переключатель режимов
 function selectMode(i, user) {
@@ -138,7 +141,7 @@ modeKnob.addEventListener('pointermove', (e) => {
   const p = svgPoint(e);
   if (Math.hypot(p.x - MODE_C.x, p.y - MODE_C.y) < 10) return;
   let a = angleOf(p, MODE_C);
-  if (a > 60) a -= 360; // всё, что справа-снизу, считаем за RADIO
+  if (a > 60) a -= 360; // справа-снизу — это RADIO
   let best = 0, bd = 1e9;
   MODE_ANG.forEach((m, i) => { const d = Math.abs(m - a); if (d < bd) { bd = d; best = i; } });
   selectMode(best, true);
@@ -304,6 +307,7 @@ function render() {
   volRot.style.transform = `rotate(${va}deg)`;
   modeRot.style.transform = `rotate(${MODE_ANG[state.mode]}deg)`;
   $('pwrLed').classList.toggle('on', state.power);
+  MODES.forEach((_, i) => $('md' + i).classList.toggle('on', state.power && i === state.mode));
   $('keyMan').classList.toggle('down', held('man'));
   $('keyHorn').classList.toggle('down', held('horn'));
   $('mic').classList.toggle('down', held('ptt'));
@@ -325,7 +329,8 @@ function render() {
 // частота и индикатор микрофона
 function frame() {
   requestAnimationFrame(frame);
-  const hz = state.power && state.level > 0.02 && state.hz > 0 ? Math.round(state.hz) + ' Гц' : '';
+  const f = state.power ? engine.peakHz() : 0;
+  const hz = f ? Math.round(f / 10) * 10 + ' Гц' : '';
   const ro = $('roHz');
   if (ro.textContent !== hz) ro.textContent = hz;
   if (engine.micAnalyser && $('settings').open) {
@@ -335,7 +340,6 @@ function frame() {
     $('micLevel').style.width = Math.min(100, mp * 160 * Math.pow(10, state.micDb / 40)) + '%';
   }
 }
-engine.onReport = (d) => { state.hz = d.f; state.level = d.level; };
 requestAnimationFrame(frame);
 
 // ---------------------------------------------------------------- статус, отклик
@@ -378,14 +382,32 @@ const sheet = $('settings');
 $('btnSettings').addEventListener('click', () => { releaseAll(); sheet.showModal(); });
 sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.close(); });
 
-const segTimbre = $('segTimbre');
-function renderTimbre() { for (const b of segTimbre.children) b.classList.toggle('on', b.dataset.v === state.timbre); }
-segTimbre.addEventListener('click', (e) => {
-  const b = e.target.closest('button'); if (!b) return;
-  state.timbre = b.dataset.v; store.set('timbre', state.timbre);
-  engine.setTimbre(state.timbre === 'horn');
-  renderTimbre();
-});
+// варианты звуков
+const variantsBox = $('variants');
+const VAR_TITLE = { yelp: 'YELP', pulsar: 'PULSAR (YELP + MAN)', horn: 'HORN', man: 'MAN — ручной вой' };
+for (const kind of Object.keys(VARIANTS)) {
+  const saved = state.variant[kind];
+  if (VARIANTS[kind].some((v) => v.id === saved)) engine.opts.variant[kind] = saved;
+  const row = document.createElement('div');
+  row.className = 'var-row';
+  row.innerHTML = `<span>${VAR_TITLE[kind]}</span>`;
+  const seg = document.createElement('div');
+  seg.className = 'seg';
+  for (const v of VARIANTS[kind]) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = v.name; b.dataset.id = v.id;
+    b.classList.toggle('on', engine.opts.variant[kind] === v.id);
+    b.addEventListener('click', () => {
+      engine.setVariant(kind, v.id);
+      state.variant[kind] = v.id; store.set('variant', state.variant);
+      for (const x of seg.children) x.classList.toggle('on', x === b);
+      flashStatus(v.name);
+    });
+    seg.appendChild(b);
+  }
+  row.appendChild(seg);
+  variantsBox.appendChild(row);
+}
 
 const btnMic = $('btnMic');
 function renderMic() {
@@ -499,6 +521,6 @@ async function setupOffline() {
   }
 }
 
-renderTimbre(); renderMic(); renderMicDb(); render();
+renderMic(); renderMicDb(); render();
 $('status').textContent = IDLE_HINT();
 setupOffline();

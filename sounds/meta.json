@@ -1,0 +1,66 @@
+{
+ "wail": {
+  "loopStart": 0.0,
+  "loopEnd": 4.288299319727892,
+  "rms": 0.2566,
+  "match": 0.818,
+  "loopLen": 4.288
+ },
+ "yelp": {
+  "loopStart": 0.0,
+  "loopEnd": 0.3357823129251701,
+  "rms": 0.3696,
+  "match": 0.989,
+  "loopLen": 0.336
+ },
+ "yelp2": {
+  "loopStart": 0.0,
+  "loopEnd": 0.6717233560090703,
+  "rms": 0.353,
+  "match": 0.968,
+  "loopLen": 0.672
+ },
+ "pulsar": {
+  "loopStart": 0.0,
+  "loopEnd": 0.6423809523809524,
+  "rms": 0.3401,
+  "match": 0.784,
+  "loopLen": 0.642
+ },
+ "pulsar2": {
+  "loopStart": 0.0,
+  "loopEnd": 0.3211111111111111,
+  "rms": 0.3504,
+  "match": 0.996,
+  "loopLen": 0.321
+ },
+ "horn": {
+  "loopStart": 0.02199546485260771,
+  "loopEnd": 0.07732426303854875,
+  "rms": 0.3301,
+  "match": 0.894,
+  "loopLen": 0.055
+ },
+ "horn2": {
+  "loopStart": 0.02,
+  "loopEnd": 0.0719047619047619,
+  "rms": 0.304,
+  "match": 0.498,
+  "loopLen": 0.052
+ },
+ "howl": {
+  "loopStart": 0.0,
+  "loopEnd": 1.0091156462585034,
+  "rms": 0.2765,
+  "match": 0.973,
+  "loopLen": 1.009,
+  "hz": 613.7
+ },
+ "tone": {
+  "loopStart": 0.0,
+  "loopEnd": 0.5035600907029478,
+  "rms": 0.4311,
+  "match": 0.997,
+  "hz": 904.4
+ }
+}
