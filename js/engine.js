@@ -192,7 +192,7 @@ export class Engine {
   stopSiren(fade = 0.03) { if (this.siren) { this.stopVoice(this.siren, fade); this.siren = null; } }
 
   // Главная логика кнопки MAN (как на видео с блоком):
-  //  • HILO / YELP / WAIL / PA: держишь — разгон, затем записанный тон режима;
+  //  • HILO / YELP / WAIL: держишь — сразу записанный тон режима; PA — разгон и трель;
   //    отпустил — тон плавно спадает от текущей высоты и затихает;
   //  • STANDBY / RADIO: ручная сирена — держишь, разгон; отпустил — спад;
   //  • частые нажатия продолжают с текущей высоты — «спадающий ритм».
@@ -220,10 +220,10 @@ export class Engine {
       if (this.manF < MAN.start) this.manF = MAN.start;
       const room = Math.max(0, 1 - this.manF / MAN.max);
       this.manF = Math.min(MAN.max, this.manF + MAN.rise * Math.sqrt(room) * dt);
-      // в режимах сирены после разгона включается сам тон
-      if (tone && this.manF >= MAN.spinTo) {
-        this.startSiren(tone, 0.05);
-        if (this.manV) { this.stopVoice(this.manV, 0.06); this.manV = null; }
+      // HILO / YELP / WAIL включаются сразу, как на видео; PA — после разгона (видео 4)
+      if (tone && (tone !== TONE.PHASER || this.manF >= MAN.spinTo)) {
+        this.startSiren(tone, tone === TONE.PHASER ? 0.05 : 0.008);
+        if (this.manV) { this.stopVoice(this.manV, 0.04); this.manV = null; }
         return;
       }
     } else {
