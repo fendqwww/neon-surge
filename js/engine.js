@@ -5,7 +5,7 @@
 export const TONE = { OFF: 0, WAIL: 1, YELP: 2, HILO: 3, PHASER: 4 };
 
 export const VARIANTS = {
-  yelp: [{ id: 'yelp', name: 'YELP 1' }, { id: 'yelp2', name: 'YELP 2' }, { id: 'pulsar', name: 'PULSAR 1' }, { id: 'pulsar2', name: 'PULSAR 2' }],
+  yelp: [{ id: 'yelp', name: 'YELP 1' }, { id: 'yelp2', name: 'YELP 2' }],
   man: [{ id: 'tone', name: 'Ручная сирена' }, { id: 'wolf', name: 'Волк' }],
   horn: [{ id: 'horn', name: 'HORN 1' }, { id: 'horn2', name: 'HORN 2' }],
 };
@@ -16,7 +16,7 @@ const LEVEL = 0.3; // целевой RMS, чтобы все записи зву�
 // Ручная сирена (MAN), снято с записи блока:
 // держишь — разгон ~370 → 1430 Гц за 0.27 с (≈3900 Гц/с), потолок ~1500 Гц;
 // отпустил — спад по экспоненте (1216 → 484 Гц за 0.72 с, k ≈ 1.27/с), ниже ~300 Гц глохнет.
-const MAN = { start: 370, max: 1500, rise: 6200, fall: 1.27, cut: 300 };
+const MAN = { start: 370, max: 1500, rise: 6200, fall: 1.27, cut: 300, spinTo: 1150 };
 
 function silentWavUrl() {
   const rate = 8000, n = rate / 2, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
@@ -166,10 +166,10 @@ export class Engine {
     }
   }
 
-  startSiren(tone) {
+  startSiren(tone, fade = 0.025) {
     const name = this.sampleFor(tone);
     if (!name) return;
-    const v = this.voice(name, { fade: 0.025 });
+    const v = this.voice(name, { fade });
     v.tone = tone;
     if (tone === TONE.HILO) {
       // HI-LO по паспорту: 1100 / 670 Гц, 55 циклов в минуту — из записанного тона блока
@@ -189,34 +189,62 @@ export class Engine {
     this.siren = v;
   }
 
-  stopSiren() { if (this.siren) { this.stopVoice(this.siren, 0.03); this.siren = null; } }
+  stopSiren(fade = 0.03) { if (this.siren) { this.stopVoice(this.siren, fade); this.siren = null; } }
 
-  // ручная сирена: разгон, пока держишь, спад после отпускания; повторное нажатие
-  // продолжает с текущей высоты — отсюда «спадающий ритм» при частых нажатиях
+  // Главная логика кнопки MAN (как на видео с блоком):
+  //  • HILO / YELP / WAIL / PA: держишь — разгон, затем записанный тон режима;
+  //    отпустил — тон плавно спадает от текущей высоты и затихает;
+  //  • STANDBY / RADIO: ручная сирена — держишь, разгон; отпустил — спад;
+  //  • частые нажатия продолжают с текущей высоты — «спадающий ритм».
   manTick() {
-    if (!this.ready || this.opts.variant.man !== 'tone') return;
-    const dt = 0.02;
-    const held = this.state.man && !this.state.horn && !this.state.ptt;
-    if (held) {
+    if (!this.ready) return;
+    const st = this.state, dt = 0.02;
+    const pressed = st.man && !st.horn && !st.ptt;
+    const tone = st.tone;
+
+    if (this.siren) {
+      if (!pressed) {
+        const f = this.peakHz() || 1200;
+        this.stopSiren(0.04);
+        this.manF = Math.max(450, Math.min(MAN.max, f));
+        this.ensureMan(0.04);
+      } else if (this.siren.tone !== tone) {
+        this.stopSiren(0.03);
+        if (tone) this.startSiren(tone); else this.ensureMan(0.03);
+        return;
+      } else return;
+    }
+
+    const manual = pressed && (tone || this.opts.variant.man === 'tone');
+    if (manual) {
       if (this.manF < MAN.start) this.manF = MAN.start;
       const room = Math.max(0, 1 - this.manF / MAN.max);
       this.manF = Math.min(MAN.max, this.manF + MAN.rise * Math.sqrt(room) * dt);
+      // в режимах сирены после разгона включается сам тон
+      if (tone && this.manF >= MAN.spinTo) {
+        this.startSiren(tone, 0.05);
+        if (this.manV) { this.stopVoice(this.manV, 0.06); this.manV = null; }
+        return;
+      }
     } else {
       this.manF *= Math.exp(-MAN.fall * dt);
     }
-    const alive = held || this.manF > MAN.cut;
-    if (!alive) {
+    if (!manual && this.manF <= MAN.cut) {
       this.manF = 0;
-      if (this.manV) { this.stopVoice(this.manV, 0.06); this.manV = null; this.apply(); }
+      if (this.manV) { this.stopVoice(this.manV, 0.06); this.manV = null; }
       return;
     }
-    const fresh = !this.manV;
-    if (fresh) this.manV = this.voice('tone', { rate: this.manF / this.meta.tone.hz, gain: 1, fade: 0.012, dest: this.master });
+    this.ensureMan(0.012);
     const t = this.ctx.currentTime;
-    const lvl = this.manV.lvl * Math.min(1, (this.manF - MAN.cut) / 120 + (held ? 1 : 0));
+    const lvl = this.manV.lvl * Math.min(1, (this.manF - MAN.cut) / 120 + (manual ? 1 : 0));
     this.manV.src.playbackRate.setTargetAtTime(this.manF / this.meta.tone.hz, t, 0.012);
-    if (!fresh) this.manV.gain.gain.setTargetAtTime(Math.min(this.manV.lvl, lvl), t, 0.02);
-    if (fresh) this.apply();
+    this.manV.gain.gain.setTargetAtTime(Math.min(this.manV.lvl, lvl), t, 0.02);
+  }
+
+  ensureMan(fade) {
+    if (!this.manV && this.manF > 0) {
+      this.manV = this.voice('tone', { rate: this.manF / this.meta.tone.hz, fade, dest: this.master });
+    }
   }
 
   // «Волк»: записанный вой целиком, каждое нажатие запускает его заново
@@ -237,24 +265,19 @@ export class Engine {
   set(patch) {
     const wasMan = this.state.man;
     Object.assign(this.state, patch);
-    if (this.ready && this.state.man && !wasMan && this.opts.variant.man === 'wolf' && !this.state.ptt) this.wolf();
+    if (this.ready && this.state.man && !wasMan && !this.state.tone && this.opts.variant.man === 'wolf' && !this.state.ptt) this.wolf();
     this.apply();
+    this.manTick();
   }
 
   apply() {
     if (!this.ready) return;
     const s = this.state;
-    if (!this.siren || this.siren.tone !== s.tone) {
-      this.stopSiren();
-      if (s.tone) this.startSiren(s.tone);
-    }
     // HORN перекрывает сирену, PTT глушит всё
     const hornOn = s.horn && !s.ptt;
     if (hornOn && !this.hornV) this.hornV = this.voice(this.opts.variant.horn, { fade: 0.004, dest: this.master });
     if (!hornOn && this.hornV) { this.stopVoice(this.hornV, 0.03); this.hornV = null; }
-    // MAN (ручная сирена или волк) перекрывает тон сирены, пока звучит
-    const manOn = !!this.manV || !!this.wolfV;
-    this.ramp(this.sirenGate.gain, s.ptt || hornOn || manOn ? 0 : 1, 0.012);
+    this.ramp(this.sirenGate.gain, s.ptt || hornOn ? 0 : 1, 0.012);
     this.ramp(this.radioGate.gain, s.radio && !s.ptt && !hornOn ? 1 : 0, 0.04);
     if (this.micGate) this.ramp(this.micGate.gain, s.ptt ? 1 : 0, 0.01);
     if (s.radio) this.ensureRadio(); else this.stopRadio();

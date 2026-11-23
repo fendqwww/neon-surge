@@ -3,14 +3,14 @@ import { Engine, TONE, VARIANTS } from './engine.js';
 // Положения переключателя — как на пульте Hazard 7007
 const MODES = ['HI-LO', 'YELP', 'WAIL', 'STANDBY', 'PA', 'RADIO'];
 // точки-метки положений, как напечатано на пульте
-const MODE_C = { x: 440, y: 140 };
-const MODE_DOTS = [[364, 80], [350, 116], [350, 160], [362, 200], [412, 226], [480, 222]];
+const MODE_C = { x: 474, y: 132 };
+const MODE_DOTS = [[394, 86], [382, 124], [386, 164], [400, 204], [456, 214], [536, 206]];
 const MODE_ANG = MODE_DOTS.map(([x, y], i) => {
   const a = Math.atan2(x - MODE_C.x, -(y - MODE_C.y)) * 180 / Math.PI;
   return i === 5 && a > 0 ? a - 360 : a;
 });
 const SIREN_MODES = new Set([0, 1, 2]);
-const VOL_C = { x: 168, y: 138 };
+const VOL_C = { x: 148, y: 132 };
 const VOL_OFF = -150, VOL_MIN = -120, VOL_MAX = 150;
 
 const $ = (id) => document.getElementById(id);
@@ -56,13 +56,14 @@ for (const ev of ['pointerdown', 'touchend', 'keydown']) {
 function currentTone() {
   if (!state.power) return TONE.OFF;
   switch (state.mode) {
-    case 0: return state.alt ? TONE.WAIL : TONE.HILO;
-    case 1: return state.alt ? TONE.PHASER : TONE.YELP;
-    case 2: return state.alt ? TONE.YELP : TONE.WAIL;
+    case 0: return TONE.HILO;
+    case 1: return TONE.YELP;
+    case 2: return TONE.WAIL;
+    case 4: return TONE.PHASER; // PA + MAN — быстрая трель, как на видео 4
     default: return TONE.OFF;
   }
 }
-const TONE_NAME = { [TONE.WAIL]: 'WAIL', [TONE.YELP]: 'YELP', [TONE.HILO]: 'HI-LO', [TONE.PHASER]: 'PULSAR' };
+const TONE_NAME = { [TONE.WAIL]: 'WAIL', [TONE.YELP]: 'YELP', [TONE.HILO]: 'HI-LO', [TONE.PHASER]: 'PA · PULSAR' };
 
 function sync() {
   engine.set({
@@ -95,11 +96,11 @@ const LABELS = ['HILO', 'YELP', 'WAIL', 'STANDBY', 'PA', 'RADIO'];
 const modeMarks = $('modeMarks');
 MODES.forEach((name, i) => {
   const [dx, dy] = MODE_DOTS[i];
-  el('circle', { cx: dx, cy: dy, r: 4.2, class: 'mode-dot', id: 'md' + i }, modeMarks);
+  el('circle', { cx: dx, cy: dy, r: 4.4, class: 'mode-dot', id: 'md' + i }, modeMarks);
   const below = i >= 4;
   const t = el('text', below
-    ? { x: dx, y: dy + 25, 'text-anchor': 'middle', 'font-size': 20, class: 'gold-text' }
-    : { x: dx - 11, y: dy + 7, 'text-anchor': 'end', 'font-size': 20, class: 'gold-text' }, modeMarks);
+    ? { x: dx, y: dy + 27, 'text-anchor': 'middle', 'font-size': 22, class: 'gold-text' }
+    : { x: dx - 11, y: dy + 8, 'text-anchor': 'end', 'font-size': 22, class: 'gold-text' }, modeMarks);
   t.textContent = LABELS[i];
   const w = LABELS[i].length * 14 + 26, h = 34;
   const hit = el('rect', below
@@ -115,8 +116,8 @@ function knurl(g, r1, r2, n) {
     el('line', { x1: c * r1, y1: sn * r1, x2: c * r2, y2: sn * r2, stroke: i % 2 ? '#000' : '#3a3b40', 'stroke-width': 1.6 }, g);
   }
 }
-knurl($('volKnurl'), 45, 55, 72);
-knurl($('modeKnurl'), 55, 67, 90);
+knurl($('volKnurl'), 43, 53, 64);
+knurl($('modeKnurl'), 55, 67, 84);
 
 // ---------------------------------------------------------------- переключатель режимов
 function selectMode(i, user) {
@@ -318,8 +319,7 @@ function render() {
     const tone = currentTone();
     if (held('ptt') && engine.micOn) mode = 'PA · ЭФИР';
     else if (held('horn')) mode = 'AIR HORN';
-    else if (held('man')) mode = engine.opts.variant.man === 'wolf' ? 'MAN · ВОЛК' : 'MAN';
-    else if (tone) mode = state.mode === 1 ? (VARIANTS.yelp.find((v) => v.id === engine.opts.variant.yelp) || {}).name || 'YELP' : TONE_NAME[tone];
+    else if (held('man')) mode = tone ? TONE_NAME[tone] : (engine.opts.variant.man === 'wolf' ? 'ВОЛК' : 'MAN');
     else if (state.mode === 5) mode = state.radioName ? 'RADIO ♪' : 'RADIO · нет файла';
     else mode = MODES[state.mode];
   }
@@ -344,7 +344,7 @@ requestAnimationFrame(frame);
 
 // ---------------------------------------------------------------- статус, отклик
 let statusTimer = 0;
-const IDLE_HINT = () => state.power ? 'MAN — держи: ручная сирена · HORN — ревун · тангента — громкая связь' : 'Поверни OFF/VOL, чтобы включить пульт.';
+const IDLE_HINT = () => state.power ? 'Выбери режим и держи MAN · HORN — ревун · PTT — громкая связь' : 'Поверни OFF/VOL, чтобы включить пульт.';
 function flashStatus(text, warn = false) {
   const s = $('status');
   s.textContent = text;
@@ -384,7 +384,7 @@ sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.close(); 
 
 // варианты звуков
 const variantsBox = $('variants');
-const VAR_TITLE = { yelp: 'Положение YELP', man: 'Кнопка MAN', horn: 'Кнопка HORN' };
+const VAR_TITLE = { yelp: 'Тон YELP', man: 'MAN на STANDBY / RADIO', horn: 'Кнопка HORN' };
 for (const kind of Object.keys(VARIANTS)) {
   const saved = state.variant[kind];
   if (VARIANTS[kind].some((v) => v.id === saved)) engine.opts.variant[kind] = saved;
@@ -490,22 +490,6 @@ $('btnRadioClear').addEventListener('click', () => {
   sync();
 });
 DB.get('radio').then((r) => { if (r && r.data) useRadio(r.name, r.data); }).catch(() => {});
-
-// ---------------------------------------------------------------- витой шнур тангенты
-function drawCord() {
-  const top = 0, bottom = 82, cx = 130;
-  let d = `M${cx} ${top}`;
-  const loops = 11, step = (bottom - top) / loops;
-  for (let i = 0; i < loops; i++) {
-    const y0 = top + i * step;
-    d += ` C${cx + 22} ${y0 + step * 0.1}, ${cx + 22} ${y0 + step * 0.9}, ${cx} ${y0 + step}`;
-    d += ` C${cx - 22} ${y0 + step * 1.05}, ${cx - 22} ${y0 + step * 0.2}, ${cx} ${y0 + step * 0.55}`;
-  }
-  d += ` L${cx} ${bottom + 6}`;
-  $('cord').setAttribute('d', d);
-  $('cordHi').setAttribute('d', d);
-}
-drawCord();
 
 // ---------------------------------------------------------------- офлайн
 async function setupOffline() {
