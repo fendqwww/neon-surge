@@ -8,8 +8,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="theme-color" content="#0b0c0e">
-  <meta name="description" content="Пульт СГУ Premier Hazard 7007 в телефоне: WAIL, YELP, HI-LO, PHASER, MAN, HORN, громкая связь PTT и RADIO. Работает без интернета.">
+  <meta name="theme-color" content="#0a0a0b">
+  <meta name="description" content="Пульт СГУ Premier Hazard 7007 в телефоне: WAIL, YELP, HI-LO, PULSAR, MAN, AIR HORN, громкая связь с тангенты и RADIO. Работает без интернета.">
   <title>Hazard 7007</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
@@ -17,66 +17,188 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <main class="unit" id="unit" data-power="off">
-    <header class="head">
-      <div class="brand">
-        <span class="brand-top">PREMIER</span>
-        <span class="brand-main">HAZARD<b>7007</b></span>
-      </div>
-      <button class="icon-btn" id="btnSettings" aria-label="Настройки">
+  <main class="dash" id="dash" data-power="off">
+    <div class="topbar">
+      <span class="readout">
+        <i class="ro-led" id="roLed"></i>
+        <b id="roMode">ВЫКЛ</b>
+        <span id="roHz"></span>
+      </span>
+      <button class="gear" id="btnSettings" aria-label="Настройки">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm8.1-2.6.1-.9-.1-.9 2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.6-.9L15.7 2h-4l-.4 2.6c-.6.2-1.1.5-1.6.9l-2.4-1-2 3.4 2 1.6-.1.9.1.9-2 1.6 2 3.4 2.4-1c.5.4 1 .7 1.6.9l.4 2.6h4l.4-2.6c.6-.2 1.1-.5 1.6-.9l2.4 1 2-3.4-2-1.6Z"/></svg>
       </button>
-      <button class="power" id="btnPower" aria-label="Питание" aria-pressed="false">
-        <span class="power-led"></span>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8M6.3 6.3a8 8 0 1 0 11.4 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
-      </button>
-    </header>
+    </div>
 
-    <section class="lcd" id="lcd" aria-live="polite">
-      <div class="lcd-row top">
-        <span class="lcd-tag" id="lcdPower">OFF</span>
-        <span class="lcd-tag" id="lcdMic">MIC</span>
-        <span class="lcd-tag" id="lcdTimbre">HORN SPK</span>
-        <span class="lcd-vol" id="lcdVol">VOL 70</span>
-      </div>
-      <div class="lcd-row mid">
-        <span class="lcd-mode" id="lcdMode">— — —</span>
-        <span class="lcd-hz"><b id="lcdHz">0</b><small>Hz</small></span>
-      </div>
-      <canvas class="scope" id="scope" aria-hidden="true"></canvas>
-      <div class="lcd-row bot">
-        <span class="lcd-sub" id="lcdSub">ПИТАНИЕ ВЫКЛЮЧЕНО</span>
-        <span class="meter" id="meter" aria-hidden="true"></span>
-      </div>
-    </section>
+    <!-- ============ ПУЛЬТ ============ -->
+    <svg class="panel" id="panel" viewBox="0 0 640 400" role="group" aria-label="Пульт Premier Hazard 7007">
+      <defs>
+        <linearGradient id="gBody" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#2b2c2f"/>
+          <stop offset=".08" stop-color="#1a1b1d"/>
+          <stop offset="1" stop-color="#0a0a0b"/>
+        </linearGradient>
+        <linearGradient id="gEar" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#26272a"/>
+          <stop offset="1" stop-color="#0c0c0d"/>
+        </linearGradient>
+        <linearGradient id="gFace" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#141517"/>
+          <stop offset="1" stop-color="#0d0e0f"/>
+        </linearGradient>
+        <radialGradient id="gSkirt" cx=".5" cy=".42" r=".6">
+          <stop offset="0" stop-color="#3a3c40"/>
+          <stop offset=".75" stop-color="#16171a"/>
+          <stop offset="1" stop-color="#060607"/>
+        </radialGradient>
+        <radialGradient id="gCap" cx=".38" cy=".3" r=".8">
+          <stop offset="0" stop-color="#505359"/>
+          <stop offset=".45" stop-color="#232427"/>
+          <stop offset="1" stop-color="#0e0f10"/>
+        </radialGradient>
+        <linearGradient id="gKey" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#ffffff"/>
+          <stop offset=".6" stop-color="#eeeeea"/>
+          <stop offset="1" stop-color="#cfcfc8"/>
+        </linearGradient>
+        <filter id="fNoise" x="0" y="0" width="100%" height="100%">
+          <feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="7"/>
+          <feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .9 0"/>
+          <feComposite in2="SourceGraphic" operator="in"/>
+        </filter>
+        <filter id="fShadow" x="-30%" y="-30%" width="160%" height="170%">
+          <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#000" flood-opacity=".85"/>
+        </filter>
+        <filter id="fGlow" x="-200%" y="-200%" width="500%" height="500%">
+          <feGaussianBlur stdDeviation="3"/>
+        </filter>
+      </defs>
 
-    <section class="selector">
-      <div class="dial" id="dial">
-        <div class="dial-ring"></div>
-        <div class="knob" id="knob" role="slider" tabindex="0" aria-label="Режим" aria-valuemin="0" aria-valuemax="5" aria-valuenow="3">
-          <span class="knob-mark"></span>
-        </div>
-      </div>
-      <p class="hint">Коснись режима или крути ручку</p>
-    </section>
+      <!-- крепёжные уши -->
+      <rect x="6" y="138" width="628" height="124" rx="14" fill="url(#gEar)" stroke="#000" stroke-width="2"/>
+      <rect x="22" y="178" width="24" height="44" rx="12" fill="#030303"/>
+      <rect x="594" y="178" width="24" height="44" rx="12" fill="#030303"/>
+      <!-- корпус -->
+      <rect x="58" y="12" width="524" height="376" rx="24" fill="url(#gBody)" stroke="#000" stroke-width="3"/>
+      <rect x="61" y="15" width="518" height="370" rx="22" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="2"/>
+      <rect x="76" y="30" width="488" height="340" rx="14" fill="url(#gFace)" stroke="#000" stroke-width="2"/>
+      <rect x="76" y="30" width="488" height="340" rx="14" fill="#fff" filter="url(#fNoise)" opacity=".045"/>
 
-    <section class="pads">
-      <button class="pad" id="padMan" data-hold="man"><span class="pad-led"></span><b>MAN</b><small>тон / ручной вой</small></button>
-      <button class="pad pad-horn" id="padHorn" data-hold="horn"><span class="pad-led"></span><b>HORN</b><small>держи — гудок</small></button>
-      <button class="pad pad-ptt" id="padPtt" data-hold="ptt"><span class="pad-led"></span><b>PTT</b><small>держи и говори</small></button>
-      <button class="pad pad-stop" id="padStop"><span class="pad-led"></span><b>СТОП</b><small>тишина</small></button>
-    </section>
+      <!-- шелкография -->
+      <g class="silk" fill="none" stroke="#e6e6df" stroke-width="2.2" stroke-linejoin="round">
+        <rect x="92" y="46" width="456" height="308" rx="8"/>
+        <path d="M92 270 H372 M372 270 V354 M372 270 H548"/>
+        <path d="M200 270 V354"/>
+      </g>
 
-    <section class="volume">
-      <span class="vol-label">ГРОМКОСТЬ</span>
-      <div class="fader" id="fader" role="slider" tabindex="0" aria-label="Громкость" aria-valuemin="0" aria-valuemax="100" aria-valuenow="70">
-        <div class="fader-fill" id="faderFill"></div>
-        <div class="fader-cap" id="faderCap"></div>
-      </div>
-      <span class="vol-val" id="volVal">70%</span>
-    </section>
+      <!-- OFF/VOL -->
+      <g class="silk-text">
+        <text x="180" y="256" text-anchor="middle" font-size="16">OFF/VOL</text>
+      </g>
+      <g id="volScale"></g>
+      <circle id="pwrLed" class="led" cx="164" cy="234" r="4.5"/>
+      <circle cx="196" cy="234" r="3.5" fill="#e6e6df" opacity=".85"/>
+      <g id="volKnob" class="knob" transform="translate(180 150)">
+        <circle r="74" fill="transparent"/>
+        <circle r="56" fill="#000" opacity=".55" filter="url(#fShadow)"/>
+        <circle r="54" fill="url(#gSkirt)"/>
+        <circle r="51" fill="none" stroke="#000" stroke-width="6" stroke-dasharray="2.6 2.4" opacity=".6"/>
+        <circle r="51" fill="none" stroke="#5a5d63" stroke-width="1" stroke-dasharray="1 4" opacity=".6"/>
+        <circle r="40" fill="url(#gCap)" stroke="#000" stroke-width="1.5"/>
+        <g class="rot" id="volRot">
+          <rect x="-3.2" y="-53" width="6.4" height="36" rx="3.2" fill="#f4f4ef"/>
+        </g>
+      </g>
 
-    <p class="status" id="status">Нажми питание, затем выбери сигнал.</p>
+      <!-- переключатель режимов -->
+      <g id="modeMarks"></g>
+      <g id="modeKnob" class="knob" transform="translate(436 150)">
+        <circle r="86" fill="transparent"/>
+        <circle r="70" fill="#000" opacity=".55" filter="url(#fShadow)"/>
+        <circle r="68" fill="url(#gSkirt)"/>
+        <circle r="65" fill="none" stroke="#000" stroke-width="7" stroke-dasharray="3 2.6" opacity=".6"/>
+        <circle r="65" fill="none" stroke="#5a5d63" stroke-width="1" stroke-dasharray="1 4.6" opacity=".6"/>
+        <circle r="52" fill="url(#gCap)" stroke="#000" stroke-width="1.5"/>
+        <g class="rot" id="modeRot">
+          <rect x="-3.6" y="-67" width="7.2" height="46" rx="3.6" fill="#f4f4ef"/>
+        </g>
+      </g>
+
+      <!-- гнездо тангенты -->
+      <g>
+        <rect x="114" y="288" width="64" height="50" rx="5" fill="#050505" stroke="#2c2d30" stroke-width="2"/>
+        <rect x="126" y="298" width="40" height="30" rx="2" fill="#0f0f10"/>
+        <g stroke="#b08d3a" stroke-width="1.6">
+          <path d="M134 300v8M140 300v8M146 300v8M152 300v8M158 300v8"/>
+        </g>
+        <path id="jackCord" d="M146 328 V338" stroke="#0a0a0a" stroke-width="12"/>
+      </g>
+
+      <!-- логотип -->
+      <g class="silk-text">
+        <text x="286" y="303" text-anchor="middle" font-size="19" font-style="italic" font-weight="900" letter-spacing="1">PREMIER</text>
+        <text x="286" y="326" text-anchor="middle" font-size="19" font-style="italic" font-weight="900" letter-spacing="1">HAZARD</text>
+        <text x="286" y="346" text-anchor="middle" font-size="13" letter-spacing="2">7007</text>
+      </g>
+
+      <!-- MAN / HORN -->
+      <g class="silk-text">
+        <text x="420" y="290" text-anchor="middle" font-size="13">MAN</text>
+        <text x="500" y="290" text-anchor="middle" font-size="13">HORN</text>
+      </g>
+      <g id="keyMan" class="key" data-hold="man">
+        <rect x="384" y="290" width="72" height="62" fill="transparent"/>
+        <rect x="392" y="304" width="56" height="44" rx="6" fill="#77776f"/>
+        <g class="cap"><rect x="392" y="298" width="56" height="44" rx="6" fill="url(#gKey)" stroke="#9a9a92" stroke-width="1"/></g>
+      </g>
+      <g id="keyHorn" class="key" data-hold="horn">
+        <rect x="464" y="290" width="72" height="62" fill="transparent"/>
+        <rect x="472" y="304" width="56" height="44" rx="6" fill="#77776f"/>
+        <g class="cap"><rect x="472" y="298" width="56" height="44" rx="6" fill="url(#gKey)" stroke="#9a9a92" stroke-width="1"/></g>
+      </g>
+    </svg>
+
+    <!-- ============ ТАНГЕНТА ============ -->
+    <div class="mic-wrap">
+      <svg class="mic" id="mic" viewBox="0 0 260 420" role="button" aria-label="Тангента: держи PTT и говори">
+        <defs>
+          <linearGradient id="gMic" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#0d0d0e"/>
+            <stop offset=".25" stop-color="#2a2b2e"/>
+            <stop offset=".55" stop-color="#1a1b1d"/>
+            <stop offset="1" stop-color="#070707"/>
+          </linearGradient>
+          <linearGradient id="gMicFace" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#1e1f22"/>
+            <stop offset="1" stop-color="#0e0e0f"/>
+          </linearGradient>
+          <pattern id="pGrille" width="9" height="9" patternUnits="userSpaceOnUse">
+            <rect width="9" height="9" fill="#1b1c1f"/>
+            <circle cx="4.5" cy="4.5" r="2.3" fill="#050505"/>
+          </pattern>
+          <linearGradient id="gPtt" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0" stop-color="#050505"/>
+            <stop offset=".6" stop-color="#2a2b2e"/>
+            <stop offset="1" stop-color="#111"/>
+          </linearGradient>
+        </defs>
+        <path id="cord" fill="none" stroke="#0b0b0c" stroke-width="7" stroke-linecap="round"/>
+        <path id="cordHi" fill="none" stroke="#33353a" stroke-width="1.6" stroke-linecap="round" opacity=".8"/>
+        <rect x="112" y="78" width="36" height="26" rx="6" fill="#0a0a0b"/>
+        <g id="pttKey" class="ptt">
+          <rect x="22" y="150" width="30" height="150" rx="10" fill="url(#gPtt)" stroke="#000" stroke-width="2"/>
+          <path d="M30 170v110" stroke="#3a3c41" stroke-width="2" stroke-dasharray="2 6"/>
+        </g>
+        <rect x="40" y="96" width="180" height="310" rx="52" fill="url(#gMic)" stroke="#000" stroke-width="3"/>
+        <rect x="54" y="110" width="152" height="282" rx="42" fill="url(#gMicFace)"/>
+        <rect x="70" y="128" width="120" height="150" rx="30" fill="url(#pGrille)" stroke="#000" stroke-width="2"/>
+        <rect x="70" y="128" width="120" height="150" rx="30" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="2"/>
+        <circle id="txLed" class="led led-tx" cx="130" cy="306" r="5"/>
+        <text x="130" y="334" text-anchor="middle" class="mic-txt" font-size="14">PTT</text>
+        <text x="130" y="356" text-anchor="middle" class="mic-sub" font-size="11">держи и говори</text>
+      </svg>
+    </div>
+
+    <p class="status" id="status">Поверни OFF/VOL, чтобы включить пульт.</p>
   </main>
 
   <dialog class="sheet" id="settings">
@@ -87,16 +209,27 @@
       </header>
 
       <section class="group">
+        <h3>Как пользоваться</h3>
+        <ul class="howto">
+          <li><b>OFF/VOL</b> — крути вправо: включение и громкость. До упора влево — выключение. Тап по ручке — вкл/выкл.</li>
+          <li><b>Режимы</b> — крути большую ручку или тапни по надписи.</li>
+          <li><b>MAN</b> в HI-LO / YELP / WAIL — смена тона (HI-LO→WAIL, YELP→PULSAR, WAIL→YELP). В STANDBY / PA / RADIO — ручной вой, пока держишь.</li>
+          <li><b>HORN</b> — держи: ревун AIR HORN, перекрывает сирену.</li>
+          <li><b>Тангента</b> — держи и говори в телефон (громкая связь). Сирена при этом глушится.</li>
+        </ul>
+      </section>
+
+      <section class="group">
         <h3>Тембр</h3>
         <div class="seg" id="segTimbre">
           <button type="button" data-v="horn" class="on">Рупор СГУ</button>
           <button type="button" data-v="clean">Чистый тон</button>
         </div>
-        <p class="note">«Рупор» — прямоугольный сигнал усилителя через эмуляцию рупорного динамика, как звучит настоящий Hazard на машине. «Чистый» — мягкий синус.</p>
+        <p class="note">«Рупор» — прямоугольный сигнал усилителя через эмуляцию рупорного динамика, как звучит блок на машине. «Чистый» — мягкий синус.</p>
       </section>
 
       <section class="group">
-        <h3>Микрофон · PTT</h3>
+        <h3>Микрофон · тангента</h3>
         <div class="row">
           <button type="button" class="btn" id="btnMic">Включить микрофон</button>
           <span class="mic-meter"><i id="micLevel"></i></span>
@@ -105,7 +238,7 @@
           <span>Усиление голоса <b id="micDbVal">+18 дБ</b></span>
           <input type="range" id="micDb" min="0" max="36" step="1" value="18">
         </label>
-        <p class="note">Держи PTT и говори — сирена приглушается автоматически. Лимитер срезает пики. Если свистит — убавь усиление или громкость. На iPhone при включённом микрофоне проверь вывод звука в Пункте управления.</p>
+        <p class="note">Лимитер срезает пики. Если свистит — убавь усиление или громкость. На iPhone при включённом микрофоне проверь вывод звука в Пункте управления.</p>
       </section>
 
       <section class="group">
@@ -120,8 +253,8 @@
       <section class="group">
         <h3>Пульт</h3>
         <label class="toggle"><input type="checkbox" id="optWake" checked><span>Не гасить экран</span></label>
-        <label class="toggle"><input type="checkbox" id="optHaptic" checked><span>Вибро-отклик кнопок</span></label>
-        <label class="toggle"><input type="checkbox" id="optBeep" checked><span>Щелчки переключателя</span></label>
+        <label class="toggle"><input type="checkbox" id="optHaptic" checked><span>Вибро-отклик</span></label>
+        <label class="toggle"><input type="checkbox" id="optBeep" checked><span>Щелчки переключателей</span></label>
       </section>
 
       <section class="group">
@@ -129,14 +262,13 @@
         <ul class="keys">
           <li><kbd>F1</kbd>–<kbd>F6</kbd> или <kbd>1</kbd>–<kbd>6</kbd> — режимы</li>
           <li><kbd>X</kbd> — MAN, <kbd>C</kbd> — HORN, <kbd>V</kbd> — PTT</li>
-          <li><kbd>F9</kbd> / <kbd>P</kbd> — питание, <kbd>Esc</kbd> — стоп</li>
-          <li><kbd>↑</kbd> <kbd>↓</kbd> — громкость</li>
+          <li><kbd>F9</kbd> / <kbd>P</kbd> — питание, <kbd>Esc</kbd> — стоп, <kbd>↑</kbd><kbd>↓</kbd> — громкость</li>
         </ul>
       </section>
 
       <section class="group">
         <h3>На экран «Домой»</h3>
-        <p class="note">Safari: «Поделиться» → «На экран Домой» → «Добавить». Android/Chrome: меню ⋮ → «Установить приложение». После первого открытия пульт работает без интернета.</p>
+        <p class="note">Safari: «Поделиться» → «На экран Домой». Android/Chrome: ⋮ → «Установить приложение». После первого открытия пульт работает без интернета.</p>
         <p class="note" id="offlineInfo">Проверяю офлайн-режим…</p>
       </section>
     </form>

@@ -1,12 +1,17 @@
 import { Engine, TONE } from './engine.js';
 
-// Порядок положений ручки как на пульте Hazard 7007
+// Положения переключателя — как на пульте Hazard 7007
 const MODES = ['HI-LO', 'YELP', 'WAIL', 'STANDBY', 'PA', 'RADIO'];
+const MODE_ANG = [-30, -60, -90, -120, -150, -180];
 const SIREN_MODES = new Set([0, 1, 2]);
-const ANGLE0 = -120, STEP = 48;
+const MODE_C = { x: 436, y: 150 };
+const VOL_C = { x: 180, y: 150 };
+const VOL_OFF = -150, VOL_MIN = -120, VOL_MAX = 150;
 
 const $ = (id) => document.getElementById(id);
-const unit = $('unit');
+const SVGNS = 'http://www.w3.org/2000/svg';
+const dash = $('dash');
+const panel = $('panel');
 const engine = new Engine();
 
 const store = {
@@ -16,7 +21,7 @@ const store = {
 
 const state = {
   power: false,
-  mode: 3,
+  mode: store.get('mode', 3),
   alt: false,
   holds: { man: new Set(), horn: new Set(), ptt: new Set() },
   volume: store.get('volume', 0.7),
@@ -29,11 +34,18 @@ const state = {
   hz: 0,
   level: 0,
 };
+if (!(state.mode >= 0 && state.mode < MODES.length)) state.mode = 3;
+if (!(state.volume > 0.02)) state.volume = 0.7;
 engine.opts.volume = state.volume;
 engine.opts.micDb = state.micDb;
 engine.opts.horn = state.timbre === 'horn';
 
 const held = (k) => state.holds[k].size > 0;
+
+// Звук на iPhone можно запустить только из жеста — создаём контекст на первом касании
+for (const ev of ['pointerdown', 'touchend', 'keydown']) {
+  window.addEventListener(ev, () => { engine.start().catch(() => {}); }, { capture: true, passive: true });
+}
 
 // ---------------------------------------------------------------- тон
 function currentTone() {
@@ -45,14 +57,12 @@ function currentTone() {
     default: return TONE.OFF;
   }
 }
-const TONE_NAME = { [TONE.WAIL]: 'WAIL', [TONE.YELP]: 'YELP', [TONE.HILO]: 'HI-LO', [TONE.PHASER]: 'PHASER' };
+const TONE_NAME = { [TONE.WAIL]: 'WAIL', [TONE.YELP]: 'YELP', [TONE.HILO]: 'HI-LO', [TONE.PHASER]: 'PULSAR' };
 
 function sync() {
-  const tone = currentTone();
-  const manualWail = state.power && !SIREN_MODES.has(state.mode) && held('man');
   engine.set({
-    tone,
-    man: manualWail,
+    tone: currentTone(),
+    man: state.power && !SIREN_MODES.has(state.mode) && held('man'),
     horn: state.power && held('horn'),
     ptt: state.power && held('ptt') && engine.micOn,
     radio: state.power && state.mode === 5,
@@ -60,311 +70,296 @@ function sync() {
   render();
 }
 
-// ---------------------------------------------------------------- UI: ручка
-const dial = $('dial'), knob = $('knob');
-const labels = MODES.map((name, i) => {
-  const b = document.createElement('button');
-  b.className = 'dial-label' + (SIREN_MODES.has(i) ? ' siren' : '');
-  b.type = 'button';
-  b.innerHTML = `<i></i><span>${name}</span>`;
-  const a = (ANGLE0 + i * STEP) * Math.PI / 180;
-  const r = 44; // % от центра
-  b.style.left = (50 + Math.sin(a) * r) + '%';
-  b.style.top = (50 - Math.cos(a) * r) + '%';
-  b.addEventListener('click', () => selectMode(i, true));
-  dial.appendChild(b);
-  return b;
+// ---------------------------------------------------------------- геометрия SVG
+function svgPoint(e) {
+  const m = panel.getScreenCTM().inverse();
+  const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m);
+  return { x: p.x, y: p.y };
+}
+const angleOf = (p, c) => Math.atan2(p.x - c.x, -(p.y - c.y)) * 180 / Math.PI; // 0° — вверх, по часовой +
+const polar = (c, r, a) => ({ x: c.x + Math.sin(a * Math.PI / 180) * r, y: c.y - Math.cos(a * Math.PI / 180) * r });
+function el(tag, attrs, parent) {
+  const n = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  parent && parent.appendChild(n);
+  return n;
+}
+
+// метки режимов
+const modeMarks = $('modeMarks');
+MODES.forEach((name, i) => {
+  const a = MODE_ANG[i];
+  const d = polar(MODE_C, 86, a);
+  el('circle', { cx: d.x, cy: d.y, r: 3.6, class: 'mode-dot' }, modeMarks);
+  let t;
+  if (a === -180) t = el('text', { x: d.x, y: d.y + 22, 'text-anchor': 'middle', 'font-size': 15, class: 'silk-label' }, modeMarks);
+  else t = el('text', { x: d.x - 10, y: d.y + 5.5, 'text-anchor': 'end', 'font-size': 15, class: 'silk-label' }, modeMarks);
+  t.textContent = name;
+  // широкая зона касания вокруг надписи
+  const bb = { w: name.length * 10 + 30, h: 30 };
+  const hx = a === -180 ? d.x - bb.w / 2 : d.x - bb.w + 8;
+  const hy = a === -180 ? d.y : d.y - bb.h / 2;
+  const hit = el('rect', { x: hx, y: hy, width: bb.w, height: bb.h, fill: 'transparent', class: 'hit' }, modeMarks);
+  for (const n of [t, hit]) n.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); selectMode(i, true); });
 });
 
+// шкала громкости
+const volScale = $('volScale');
+for (let a = VOL_MIN; a <= VOL_MAX + 0.1; a += 27) {
+  const d = polar(VOL_C, 66, a);
+  el('circle', { cx: d.x, cy: d.y, r: a === VOL_MIN || a >= VOL_MAX - 1 ? 2.8 : 2, fill: '#e6e6df', opacity: .8 }, volScale);
+}
+{
+  const d = polar(VOL_C, 66, VOL_OFF);
+  el('path', { d: `M${d.x - 4} ${d.y - 4} L${d.x + 4} ${d.y + 4} M${d.x + 4} ${d.y - 4} L${d.x - 4} ${d.y + 4}`, stroke: '#e6e6df', 'stroke-width': 2, opacity: .8 }, volScale);
+}
+
+// ---------------------------------------------------------------- переключатель режимов
 function selectMode(i, user) {
   i = Math.max(0, Math.min(MODES.length - 1, i));
   if (i === state.mode) return;
   state.mode = i;
   state.alt = false;
   store.set('mode', i);
-  if (user) { tick(); haptic(); }
+  if (user) { click(); haptic(); }
   sync();
 }
 
-let dragging = null;
-knob.addEventListener('pointerdown', (e) => {
-  dragging = { id: e.pointerId };
-  knob.setPointerCapture(e.pointerId);
+const modeKnob = $('modeKnob');
+let modeDrag = null;
+modeKnob.addEventListener('pointerdown', (e) => {
   e.preventDefault();
+  modeDrag = e.pointerId;
+  modeKnob.setPointerCapture(e.pointerId);
+  modeKnob.classList.add('drag');
 });
-knob.addEventListener('pointermove', (e) => {
-  if (!dragging || dragging.id !== e.pointerId) return;
-  const r = dial.getBoundingClientRect();
-  const x = e.clientX - (r.left + r.width / 2), y = e.clientY - (r.top + r.height / 2);
-  if (Math.hypot(x, y) < 12) return;
-  let deg = Math.atan2(x, -y) * 180 / Math.PI;
-  if (deg > 150) deg = 150; if (deg < -150) deg = -150;
-  selectMode(Math.round((deg - ANGLE0) / STEP), true);
+modeKnob.addEventListener('pointermove', (e) => {
+  if (modeDrag !== e.pointerId) return;
+  const p = svgPoint(e);
+  if (Math.hypot(p.x - MODE_C.x, p.y - MODE_C.y) < 10) return;
+  let a = angleOf(p, MODE_C);
+  if (a > 60) a -= 360; // всё, что справа-снизу, считаем за RADIO
+  let best = 0, bd = 1e9;
+  MODE_ANG.forEach((m, i) => { const d = Math.abs(m - a); if (d < bd) { bd = d; best = i; } });
+  selectMode(best, true);
 });
-const endDrag = (e) => { if (dragging && dragging.id === e.pointerId) dragging = null; };
-knob.addEventListener('pointerup', endDrag);
-knob.addEventListener('pointercancel', endDrag);
-knob.addEventListener('keydown', (e) => {
-  if (e.key === 'ArrowLeft') { selectMode(state.mode - 1, true); e.preventDefault(); }
-  if (e.key === 'ArrowRight') { selectMode(state.mode + 1, true); e.preventDefault(); }
-});
-dial.addEventListener('wheel', (e) => { e.preventDefault(); selectMode(state.mode + (e.deltaY > 0 ? 1 : -1), true); }, { passive: false });
+const modeUp = (e) => { if (modeDrag === e.pointerId) { modeDrag = null; modeKnob.classList.remove('drag'); } };
+modeKnob.addEventListener('pointerup', modeUp);
+modeKnob.addEventListener('pointercancel', modeUp);
+panel.addEventListener('wheel', (e) => {
+  const p = svgPoint(e);
+  e.preventDefault();
+  if (p.x > 300) selectMode(state.mode + (e.deltaY > 0 ? 1 : -1), true);
+  else setVolume(state.volume + (e.deltaY > 0 ? -0.05 : 0.05));
+}, { passive: false });
 
-// ---------------------------------------------------------------- UI: кнопки
-function press(kind, src, down) {
-  const set = state.holds[kind];
-  const was = set.size > 0;
-  if (down) { if (!state.power) { flashStatus('Сначала включи питание', true); return; } set.add(src); }
-  else set.delete(src);
-  const now = set.size > 0;
-  if (now === was) return;
-  if (now) {
-    haptic();
-    if (kind === 'man' && SIREN_MODES.has(state.mode)) state.alt = !state.alt;
-    if (kind === 'ptt' && !engine.micOn) { set.clear(); startMic(true); return; }
+// ---------------------------------------------------------------- OFF/VOL
+const volKnob = $('volKnob');
+let volDrag = null;
+volKnob.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  const p = svgPoint(e);
+  volDrag = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false, last: angleOf(p, VOL_C) };
+  volKnob.setPointerCapture(e.pointerId);
+  volKnob.classList.add('drag');
+});
+volKnob.addEventListener('pointermove', (e) => {
+  if (!volDrag || volDrag.id !== e.pointerId) return;
+  if (!volDrag.moved && Math.hypot(e.clientX - volDrag.x, e.clientY - volDrag.y) < 6) return;
+  volDrag.moved = true;
+  const p = svgPoint(e);
+  if (Math.hypot(p.x - VOL_C.x, p.y - VOL_C.y) < 8) return;
+  const a = angleOf(p, VOL_C);
+  if (Math.abs(a - volDrag.last) > 160) return; // не перескакиваем через низ ручки
+  volDrag.last = a;
+  if (a < (VOL_OFF + VOL_MIN) / 2) { if (state.power) setPower(false); }
+  else {
+    const v = Math.max(0.02, Math.min(1, (a - VOL_MIN) / (VOL_MAX - VOL_MIN)));
+    if (!state.power) setPower(true, v); else setVolume(v);
   }
-  sync();
-}
-
-for (const pad of document.querySelectorAll('[data-hold]')) {
-  const kind = pad.dataset.hold;
-  pad.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    try { pad.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-    press(kind, 'p' + e.pointerId, true);
-  });
-  const up = (e) => press(kind, 'p' + e.pointerId, false);
-  pad.addEventListener('pointerup', up);
-  pad.addEventListener('pointercancel', up);
-  pad.addEventListener('lostpointercapture', up);
-  pad.addEventListener('contextmenu', (e) => e.preventDefault());
-}
-
-$('padStop').addEventListener('click', stopAll);
-function stopAll() {
-  if (!state.power) return;
-  Object.values(state.holds).forEach((s) => s.clear());
-  state.alt = false;
-  state.mode = 3;
-  engine.reset();
-  haptic(); tick();
-  sync();
-  flashStatus('СТОП — режим ожидания');
-}
-
-function releaseAll() {
-  Object.values(state.holds).forEach((s) => s.clear());
-  sync();
-}
-
-// ---------------------------------------------------------------- питание
-$('btnPower').addEventListener('click', togglePower);
-async function togglePower() {
-  if (!state.power) {
-    try {
-      await engine.start();
-    } catch (err) {
-      flashStatus('Звук не запустился: ' + err.message, true);
-      return;
-    }
-    state.power = true;
-    haptic();
-    engine.beep(1800, 0.05); engine.beep(2400, 0.07, 0.08);
-    wakeLock(true);
-    flashStatus('Готов. Выбери сигнал.');
-  } else {
-    state.power = false;
-    state.alt = false;
-    Object.values(state.holds).forEach((s) => s.clear());
-    engine.beep(1400, 0.06);
-    engine.reset();
-    wakeLock(false);
-    flashStatus('Питание выключено');
-  }
-  sync();
-}
-
-// ---------------------------------------------------------------- громкость
-const fader = $('fader');
-let faderId = null;
-function faderSet(e) {
-  const r = fader.getBoundingClientRect();
-  setVolume((e.clientX - r.left) / r.width);
-}
-fader.addEventListener('pointerdown', (e) => { faderId = e.pointerId; fader.setPointerCapture(e.pointerId); faderSet(e); });
-fader.addEventListener('pointermove', (e) => { if (faderId === e.pointerId) faderSet(e); });
-fader.addEventListener('pointerup', () => { faderId = null; });
-fader.addEventListener('pointercancel', () => { faderId = null; });
-fader.addEventListener('keydown', (e) => {
-  if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { setVolume(state.volume + 0.05); e.preventDefault(); }
-  if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { setVolume(state.volume - 0.05); e.preventDefault(); }
 });
+const volUp = (e) => {
+  if (!volDrag || volDrag.id !== e.pointerId) return;
+  const tap = !volDrag.moved && performance.now() - volDrag.t < 450;
+  volDrag = null;
+  volKnob.classList.remove('drag');
+  if (tap) setPower(!state.power);
+};
+volKnob.addEventListener('pointerup', volUp);
+volKnob.addEventListener('pointercancel', volUp);
+
 function setVolume(v) {
-  v = Math.round(Math.max(0, Math.min(1, v)) * 100) / 100;
+  v = Math.round(Math.max(0.02, Math.min(1, v)) * 100) / 100;
   if (v === state.volume) return;
   if (Math.round(v * 10) !== Math.round(state.volume * 10)) haptic();
   state.volume = v;
   store.set('volume', v);
   engine.setVolume(v);
-  renderVolume();
+  render();
+  flashStatus(`Громкость ${Math.round(v * 100)}%`);
 }
-function renderVolume() {
-  const p = Math.round(state.volume * 100);
-  $('faderFill').style.width = p + '%';
-  $('faderFill').style.backgroundSize = p ? `${10000 / p}% 100%` : '0 100%';
-  $('faderCap').style.left = p + '%';
-  $('volVal').textContent = p + '%';
-  $('lcdVol').textContent = 'VOL ' + String(p).padStart(3, ' ');
-  fader.setAttribute('aria-valuenow', p);
+
+// ---------------------------------------------------------------- питание
+async function setPower(on, vol) {
+  if (on === state.power) return;
+  if (on) {
+    state.power = true;           // сразу — чтобы ручка не «дёргалась»
+    if (vol != null) { state.volume = vol; store.set('volume', vol); engine.setVolume(vol); }
+    render();
+    try { await engine.start(); } catch (err) {
+      state.power = false; render();
+      flashStatus('Звук не запустился: ' + err.message, true);
+      return;
+    }
+    if (!state.power) return;
+    click(1); haptic();
+    wakeLock(true);
+    flashStatus('Пульт включён');
+  } else {
+    state.power = false;
+    state.alt = false;
+    Object.values(state.holds).forEach((s) => s.clear());
+    engine.reset();
+    click(1); haptic();
+    wakeLock(false);
+    flashStatus('Пульт выключен');
+  }
+  sync();
 }
+
+// ---------------------------------------------------------------- MAN / HORN / PTT
+function press(kind, src, down) {
+  const set = state.holds[kind];
+  const was = set.size > 0;
+  if (down) {
+    if (!state.power) { flashStatus('Сначала поверни OFF/VOL', true); return; }
+    set.add(src);
+  } else set.delete(src);
+  const now = set.size > 0;
+  if (now === was) return;
+  if (now) {
+    haptic();
+    if (kind === 'man' && SIREN_MODES.has(state.mode)) state.alt = !state.alt;
+    if (kind === 'ptt' && !engine.micOn) { set.clear(); startMic(true); render(); return; }
+  }
+  sync();
+}
+
+function bindHold(node, kind) {
+  node.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    try { node.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    press(kind, 'p' + e.pointerId, true);
+  });
+  const up = (e) => press(kind, 'p' + e.pointerId, false);
+  node.addEventListener('pointerup', up);
+  node.addEventListener('pointercancel', up);
+  node.addEventListener('lostpointercapture', up);
+  node.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+bindHold($('keyMan'), 'man');
+bindHold($('keyHorn'), 'horn');
+bindHold($('mic'), 'ptt');
+
+function stopAll() {
+  if (!state.power) return;
+  Object.values(state.holds).forEach((s) => s.clear());
+  state.alt = false;
+  state.mode = 3;
+  store.set('mode', 3);
+  engine.reset();
+  click(); haptic();
+  sync();
+  flashStatus('СТОП — STANDBY');
+}
+function releaseAll() { Object.values(state.holds).forEach((s) => s.clear()); sync(); }
 
 // ---------------------------------------------------------------- клавиатура
 const KEY_HOLD = { KeyX: 'man', KeyC: 'horn', KeyV: 'ptt' };
 window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement) return;
-  if ($('settings').open && e.code !== 'Escape') return;
+  if ($('settings').open) return;
   const fn = /^F([1-6])$/.exec(e.key) || /^Digit([1-6])$/.exec(e.code);
-  if (fn) { e.preventDefault(); if (state.power) selectMode(+fn[1] - 1, true); return; }
-  if (e.key === 'F9' || e.code === 'KeyP') { e.preventDefault(); if (!e.repeat) togglePower(); return; }
-  if (e.key === 'Escape') { if (!$('settings').open) { e.preventDefault(); stopAll(); } return; }
-  if (e.key === 'ArrowUp') { e.preventDefault(); setVolume(state.volume + 0.05); return; }
-  if (e.key === 'ArrowDown') { e.preventDefault(); setVolume(state.volume - 0.05); return; }
+  if (fn) { e.preventDefault(); selectMode(+fn[1] - 1, true); return; }
+  if (e.key === 'F9' || e.code === 'KeyP') { e.preventDefault(); if (!e.repeat) setPower(!state.power); return; }
+  if (e.key === 'Escape') { e.preventDefault(); stopAll(); return; }
+  if (e.key === 'ArrowUp' || e.key === 'ArrowRight') { e.preventDefault(); if (state.power) setVolume(state.volume + 0.05); return; }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') { e.preventDefault(); if (state.power) setVolume(state.volume - 0.05); return; }
   const k = KEY_HOLD[e.code];
   if (k) { e.preventDefault(); if (!e.repeat) press(k, 'key', true); }
 });
-window.addEventListener('keyup', (e) => {
-  const k = KEY_HOLD[e.code];
-  if (k) press(k, 'key', false);
-});
+window.addEventListener('keyup', (e) => { const k = KEY_HOLD[e.code]; if (k) press(k, 'key', false); });
 
-// Отпускаем всё, если вкладка ушла в фон — чтобы ничего не «залипло»
 window.addEventListener('blur', releaseAll);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) releaseAll();
   else { engine.resume(); if (state.power) wakeLock(true); }
 });
-document.addEventListener('pointerdown', () => { if (state.power) engine.resume(); }, true);
 
 // ---------------------------------------------------------------- отрисовка
-const meter = $('meter');
-const METER_N = 12;
-for (let i = 0; i < METER_N; i++) { const s = document.createElement('i'); if (i >= 9) s.className = 'hot'; meter.appendChild(s); }
-
+const volRot = $('volRot'), modeRot = $('modeRot');
 function render() {
-  unit.dataset.power = state.power ? 'on' : 'off';
-  $('btnPower').setAttribute('aria-pressed', state.power);
-  knob.style.transform = `rotate(${ANGLE0 + state.mode * STEP}deg)`;
-  knob.setAttribute('aria-valuenow', state.mode);
-  knob.setAttribute('aria-valuetext', MODES[state.mode]);
-  labels.forEach((l, i) => {
-    l.classList.toggle('sel', i === state.mode);
-    l.classList.toggle('alt', i === state.mode && state.alt);
-  });
-  for (const k of ['man', 'horn', 'ptt']) {
-    $('pad' + k[0].toUpperCase() + k.slice(1)).classList.toggle('down', held(k));
-  }
-  $('padMan').classList.toggle('lit', state.power && SIREN_MODES.has(state.mode) && state.alt);
+  dash.dataset.power = state.power ? 'on' : 'off';
+  const va = state.power ? VOL_MIN + state.volume * (VOL_MAX - VOL_MIN) : VOL_OFF;
+  volRot.style.transform = `rotate(${va}deg)`;
+  modeRot.style.transform = `rotate(${MODE_ANG[state.mode]}deg)`;
+  $('pwrLed').classList.toggle('on', state.power);
+  $('keyMan').classList.toggle('down', held('man'));
+  $('keyHorn').classList.toggle('down', held('horn'));
+  $('mic').classList.toggle('down', held('ptt'));
+  $('txLed').classList.toggle('on', state.power && held('ptt') && engine.micOn);
 
-  $('lcdPower').textContent = state.power ? 'PWR' : 'OFF';
-  $('lcdPower').classList.toggle('on', state.power);
-  $('lcdMic').classList.toggle('on', engine.micOn);
-  $('lcdMic').classList.toggle('alert', engine.micOn && held('ptt'));
-  $('lcdTimbre').textContent = state.timbre === 'horn' ? 'HORN SPK' : 'CLEAN';
-  $('lcdTimbre').classList.toggle('on', state.power);
-
-  let mode = '— — —', sub = 'ПИТАНИЕ ВЫКЛЮЧЕНО';
+  let mode = 'ВЫКЛ';
   if (state.power) {
     const tone = currentTone();
-    if (held('ptt') && engine.micOn) { mode = 'PA ◉ LIVE'; sub = 'ГРОМКАЯ СВЯЗЬ'; }
-    else if (held('horn')) { mode = 'HORN'; sub = 'ГУДОК'; }
-    else if (tone) { mode = TONE_NAME[tone]; sub = state.alt ? `${MODES[state.mode]} · MAN → ${TONE_NAME[tone]}` : 'СИРЕНА РАБОТАЕТ'; }
-    else if (state.mode === 3) { mode = held('man') ? 'MANUAL' : 'STANDBY'; sub = held('man') ? 'РУЧНОЙ ВОЙ' : 'ОЖИДАНИЕ · MAN — РУЧНОЙ ВОЙ'; }
-    else if (state.mode === 4) { mode = held('man') ? 'PA · MAN' : 'PA'; sub = engine.micOn ? 'ДЕРЖИ PTT И ГОВОРИ' : 'ВКЛЮЧИ МИКРОФОН · PTT'; }
-    else if (state.mode === 5) { mode = 'RADIO'; sub = state.radioName ? '♪ ' + state.radioName.toUpperCase() : 'ФАЙЛ НЕ ВЫБРАН · НАСТРОЙКИ'; }
+    if (held('ptt') && engine.micOn) mode = 'PA · ЭФИР';
+    else if (held('horn')) mode = 'AIR HORN';
+    else if (tone) mode = TONE_NAME[tone];
+    else if (held('man')) mode = 'MAN';
+    else if (state.mode === 5) mode = state.radioName ? 'RADIO ♪' : 'RADIO · нет файла';
+    else mode = MODES[state.mode];
   }
-  $('lcdMode').textContent = mode;
-  $('lcdSub').textContent = sub;
+  $('roMode').textContent = mode;
 }
 
-// осциллограф + индикатор уровня
-const scope = $('scope'), sctx = scope.getContext('2d');
-let wave = null;
-function resizeScope() {
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  scope.width = scope.clientWidth * dpr; scope.height = scope.clientHeight * dpr;
-}
-window.addEventListener('resize', resizeScope);
-resizeScope();
-
-let lastBars = -1;
+// частота и индикатор микрофона
 function frame() {
   requestAnimationFrame(frame);
-  const w = scope.width, h = scope.height;
-  sctx.clearRect(0, 0, w, h);
-  sctx.strokeStyle = 'rgba(255,176,46,.12)';
-  sctx.lineWidth = 1;
-  sctx.beginPath();
-  for (let x = 0; x <= 10; x++) { const xx = Math.round(x * w / 10) + .5; sctx.moveTo(xx, 0); sctx.lineTo(xx, h); }
-  sctx.moveTo(0, h / 2 + .5); sctx.lineTo(w, h / 2 + .5);
-  sctx.stroke();
-
-  let peak = 0;
-  if (engine.ready && state.power) {
-    const an = engine.analyser;
-    if (!wave || wave.length !== an.fftSize) wave = new Float32Array(an.fftSize);
-    an.getFloatTimeDomainData(wave);
-    // синхронизация по фронту — картинка стоит, как на осциллографе
-    let start = 0;
-    for (let i = 1; i < wave.length / 2; i++) { if (wave[i - 1] < 0 && wave[i] >= 0) { start = i; break; } }
-    const span = Math.min(wave.length - start, 700);
-    sctx.strokeStyle = '#ffb02e';
-    sctx.shadowColor = 'rgba(255,176,46,.8)';
-    sctx.shadowBlur = 6;
-    sctx.lineWidth = Math.max(1.5, h / 40);
-    sctx.beginPath();
-    for (let i = 0; i < span; i++) {
-      const v = wave[start + i];
-      peak = Math.max(peak, Math.abs(v));
-      const x = i / (span - 1) * w, y = h / 2 - v * h * 0.42 / Math.max(0.35, state.volume);
-      i ? sctx.lineTo(x, y) : sctx.moveTo(x, y);
-    }
-    sctx.stroke();
-    sctx.shadowBlur = 0;
-    if (engine.micAnalyser) {
-      const m = new Float32Array(engine.micAnalyser.fftSize);
-      engine.micAnalyser.getFloatTimeDomainData(m);
-      let mp = 0; for (const v of m) mp = Math.max(mp, Math.abs(v));
-      $('micLevel').style.width = Math.min(100, mp * 160 * Math.pow(10, state.micDb / 40)) + '%';
-    }
+  const hz = state.power && state.level > 0.02 && state.hz > 0 ? Math.round(state.hz) + ' Гц' : '';
+  const ro = $('roHz');
+  if (ro.textContent !== hz) ro.textContent = hz;
+  if (engine.micAnalyser && $('settings').open) {
+    const m = new Float32Array(engine.micAnalyser.fftSize);
+    engine.micAnalyser.getFloatTimeDomainData(m);
+    let mp = 0; for (const v of m) mp = Math.max(mp, Math.abs(v));
+    $('micLevel').style.width = Math.min(100, mp * 160 * Math.pow(10, state.micDb / 40)) + '%';
   }
-  const bars = Math.round(Math.min(1, peak / 0.9) * METER_N);
-  if (bars !== lastBars) {
-    lastBars = bars;
-    [...meter.children].forEach((el, i) => el.classList.toggle('on', i < bars));
-  }
-  $('lcdHz').textContent = state.power && state.level > 0.02 && state.hz > 0 ? Math.round(state.hz) : (state.power && held('horn') ? 'HRN' : '0');
 }
 engine.onReport = (d) => { state.hz = d.f; state.level = d.level; };
 requestAnimationFrame(frame);
 
 // ---------------------------------------------------------------- статус, отклик
 let statusTimer = 0;
+const IDLE_HINT = () => state.power ? 'MAN — тон / ручной вой · HORN — ревун · тангента — громкая связь' : 'Поверни OFF/VOL, чтобы включить пульт.';
 function flashStatus(text, warn = false) {
-  const el = $('status');
-  el.textContent = text;
-  el.classList.toggle('warn', warn);
+  const s = $('status');
+  s.textContent = text;
+  s.classList.toggle('warn', warn);
   clearTimeout(statusTimer);
-  statusTimer = setTimeout(() => { el.classList.remove('warn'); el.textContent = state.power ? 'X — MAN · C — HORN · V — PTT · Esc — стоп' : 'Нажми питание, затем выбери сигнал.'; }, 3500);
+  statusTimer = setTimeout(() => { s.classList.remove('warn'); s.textContent = IDLE_HINT(); }, 2500);
 }
 
 const hapticLabel = $('hapticLabel');
 function haptic() {
   if (!state.haptic) return;
   if (navigator.vibrate) { try { navigator.vibrate(12); return; } catch { /* ignore */ } }
-  // iOS 18+: переключатель <input switch> даёт системный тактильный отклик
-  try { hapticLabel.click(); } catch { /* ignore */ }
+  try { hapticLabel.click(); } catch { /* iOS 18+: системный отклик переключателя */ }
 }
-function tick() { if (state.beep && state.power) engine.beep(3200, 0.012); }
+// механический щелчок переключателя
+function click(strong) {
+  if (!state.beep || !engine.ready) return;
+  engine.click(strong ? 1 : 0.6);
+}
 
 let wakeSentinel = null;
 async function wakeLock(on) {
@@ -384,14 +379,12 @@ $('btnSettings').addEventListener('click', () => { releaseAll(); sheet.showModal
 sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.close(); });
 
 const segTimbre = $('segTimbre');
-function renderTimbre() {
-  for (const b of segTimbre.children) b.classList.toggle('on', b.dataset.v === state.timbre);
-}
+function renderTimbre() { for (const b of segTimbre.children) b.classList.toggle('on', b.dataset.v === state.timbre); }
 segTimbre.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   state.timbre = b.dataset.v; store.set('timbre', state.timbre);
   engine.setTimbre(state.timbre === 'horn');
-  renderTimbre(); render();
+  renderTimbre();
 });
 
 const btnMic = $('btnMic');
@@ -400,10 +393,10 @@ function renderMic() {
   btnMic.classList.toggle('on', engine.micOn);
 }
 async function startMic(fromPtt) {
-  if (!state.power) { await togglePower(); if (!state.power) return; }
   try {
+    await engine.start();
     await engine.enableMic();
-    flashStatus(fromPtt ? 'Микрофон готов — держи PTT и говори' : 'Микрофон включён');
+    flashStatus(fromPtt ? 'Микрофон готов — держи тангенту и говори' : 'Микрофон включён');
   } catch (err) {
     flashStatus('Нет доступа к микрофону: ' + (err.message || err.name), true);
   }
@@ -422,15 +415,15 @@ micDb.addEventListener('input', () => {
 });
 
 for (const [id, key] of [['optWake', 'wake'], ['optHaptic', 'haptic'], ['optBeep', 'beep']]) {
-  const el = $(id);
-  el.checked = state[key];
-  el.addEventListener('change', () => {
-    state[key] = el.checked; store.set(key, el.checked);
-    if (key === 'wake') wakeLock(state.power && el.checked);
+  const box = $(id);
+  box.checked = state[key];
+  box.addEventListener('change', () => {
+    state[key] = box.checked; store.set(key, box.checked);
+    if (key === 'wake') wakeLock(state.power && box.checked);
   });
 }
 
-// RADIO: файл хранится в IndexedDB, переживает перезапуск
+// RADIO: файл хранится в IndexedDB и переживает перезапуск
 const DB = {
   open() {
     return new Promise((res, rej) => {
@@ -446,9 +439,9 @@ const DB = {
 };
 
 let pendingRadio = null;
-function radioInfo(text) { $('radioInfo').textContent = text; }
+const radioInfo = (t) => { $('radioInfo').textContent = t; };
 async function useRadio(name, data) {
-  if (!engine.ready) { pendingRadio = { name, data }; state.radioName = name; radioInfo(`«${name}» — загрузится при включении питания.`); render(); return; }
+  if (!engine.ready) { pendingRadio = { name, data }; state.radioName = name; radioInfo(`«${name}» — загрузится при включении.`); render(); return; }
   try {
     const dur = await engine.loadRadio(data);
     state.radioName = name;
@@ -459,13 +452,13 @@ async function useRadio(name, data) {
   }
   render();
 }
+engine.onReady = () => { if (pendingRadio) { const p = pendingRadio; pendingRadio = null; useRadio(p.name, p.data); } };
 $('radioFile').addEventListener('change', async (e) => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
   if (f.size > 40 * 1024 * 1024) { radioInfo('Файл больше 40 МБ — выбери покороче.'); return; }
   const data = await f.arrayBuffer();
   DB.put('radio', { name: f.name, data }).catch(() => {});
-  if (!state.power) await togglePower();
   useRadio(f.name, data);
 });
 $('btnRadioClear').addEventListener('click', () => {
@@ -476,12 +469,21 @@ $('btnRadioClear').addEventListener('click', () => {
 });
 DB.get('radio').then((r) => { if (r && r.data) useRadio(r.name, r.data); }).catch(() => {});
 
-// подгружаем отложенный файл после старта звука
-const origStart = engine.start.bind(engine);
-engine.start = async () => {
-  await origStart();
-  if (pendingRadio) { const p = pendingRadio; pendingRadio = null; useRadio(p.name, p.data); }
-};
+// ---------------------------------------------------------------- витой шнур тангенты
+function drawCord() {
+  const top = 0, bottom = 82, cx = 130;
+  let d = `M${cx} ${top}`;
+  const loops = 11, step = (bottom - top) / loops;
+  for (let i = 0; i < loops; i++) {
+    const y0 = top + i * step;
+    d += ` C${cx + 22} ${y0 + step * 0.1}, ${cx + 22} ${y0 + step * 0.9}, ${cx} ${y0 + step}`;
+    d += ` C${cx - 22} ${y0 + step * 1.05}, ${cx - 22} ${y0 + step * 0.2}, ${cx} ${y0 + step * 0.55}`;
+  }
+  d += ` L${cx} ${bottom + 6}`;
+  $('cord').setAttribute('d', d);
+  $('cordHi').setAttribute('d', d);
+}
+drawCord();
 
 // ---------------------------------------------------------------- офлайн
 async function setupOffline() {
@@ -497,8 +499,6 @@ async function setupOffline() {
   }
 }
 
-// ---------------------------------------------------------------- старт
-state.mode = store.get('mode', 3);
-if (!(state.mode >= 0 && state.mode < MODES.length)) state.mode = 3;
-renderVolume(); renderTimbre(); renderMic(); renderMicDb(); render();
+renderTimbre(); renderMic(); renderMicDb(); render();
+$('status').textContent = IDLE_HINT();
 setupOffline();

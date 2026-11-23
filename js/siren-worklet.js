@@ -2,13 +2,13 @@
 // Выход 0 — сирена (прямоугольник с полиBLEP, как у выходного каскада усилителя),
 // выход 1 — сырой «зуммер» для HORN (формантная окраска делается в графе).
 //
-// Профили сняты по частоте и таймингу:
-//   WAIL    1100 ↔ 1800 Гц, треугольник, цикл 3.0 с
-//   YELP     550 ↔ 1750 Гц, треугольник, цикл 0.33 с
-//   HI-LO    667 / 1098 Гц, по 0.42 с
-//   PHASER   520 ↔ 1760 Гц, треугольник, цикл 0.09 с
+// Профили — по паспорту Premier Hazard 7007:
+//   WAIL    500–1800 Гц, 11 циклов/мин   (цикл 5.45 с)
+//   YELP    500–1800 Гц, 178 циклов/мин  (цикл 0.337 с)
+//   HI-LO   670 / 1100 Гц, 55 циклов/мин (цикл 1.09 с)
+//   PULSAR  500–1800 Гц, 650 циклов/мин  (цикл 0.092 с)
 //   MAN     ручной вой: разгон при удержании, выбег после отпускания
-//   HORN    зуммер ~58 Гц через форманты рупора
+//   AIR HORN ревун: зуммер ~58 Гц через форманты рупора
 
 const TONE = { OFF: 0, WAIL: 1, YELP: 2, HILO: 3, PHASER: 4 };
 
@@ -65,10 +65,10 @@ class HazardSiren extends AudioWorkletProcessor {
 
   target(t) {
     switch (this.tone) {
-      case TONE.WAIL: return 1100 + 700 * tri(t, 3.0);
-      case TONE.YELP: return 550 + 1200 * tri(t, 0.33);
-      case TONE.HILO: return (t / 0.84) % 1 < 0.5 ? 667 : 1098;
-      case TONE.PHASER: return 520 + 1240 * tri(t, 0.09);
+      case TONE.WAIL: return 500 + 1300 * tri(t, 60 / 11);
+      case TONE.YELP: return 500 + 1300 * tri(t, 60 / 178);
+      case TONE.HILO: return (t / (60 / 55)) % 1 < 0.5 ? 1100 : 670;
+      case TONE.PHASER: return 500 + 1300 * tri(t, 60 / 650);
       default: return this.f;
     }
   }

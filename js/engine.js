@@ -29,8 +29,14 @@ export class Engine {
     this.opts = { volume: 0.7, micDb: 18, horn: true };
   }
 
-  async start() {
-    if (this.ctx) { await this.resume(); return; }
+  // Можно звать сколько угодно раз (на любой жест) — контекст создаётся один.
+  start() {
+    if (!this.startPromise) this.startPromise = this._start().catch((e) => { this.startPromise = null; this.ctx = null; throw e; });
+    else this.resume();
+    return this.startPromise;
+  }
+
+  async _start() {
     setSession('playback');
     // Трюк для iPhone: тихий <audio> переводит вкладку в «медиа»-режим,
     // и звук идёт даже при включённом беззвучном переключателе.
@@ -115,6 +121,7 @@ export class Engine {
     this.ready = true;
     this.setTimbre(this.opts.horn);
     this.apply();
+    if (this.onReady) this.onReady();
   }
 
   async resume() {
@@ -180,6 +187,23 @@ export class Engine {
     g.gain.linearRampToValueAtTime(0, t + dur);
     o.connect(g).connect(this.beepBus);
     o.start(t); o.stop(t + dur + 0.02);
+  }
+
+  // механический щелчок галетного переключателя
+  click(strength = 1) {
+    if (!this.ready) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    if (!this.clickBuf) {
+      const n = Math.round(ctx.sampleRate * 0.025);
+      this.clickBuf = ctx.createBuffer(1, n, ctx.sampleRate);
+      const d = this.clickBuf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.0025));
+    }
+    const s = ctx.createBufferSource(); s.buffer = this.clickBuf;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 1.2;
+    const g = ctx.createGain(); g.gain.value = 1.6 * strength;
+    s.connect(bp).connect(g).connect(ctx.destination);
+    s.start(t);
   }
 
   // ---------- микрофон / PA
