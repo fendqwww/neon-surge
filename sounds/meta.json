@@ -27,13 +27,6 @@
   "match": 0.784,
   "loopLen": 0.642
  },
- "pulsar2": {
-  "loopStart": 0.0,
-  "loopEnd": 0.3211111111111111,
-  "rms": 0.3504,
-  "match": 0.996,
-  "loopLen": 0.321
- },
  "horn": {
   "loopStart": 0.02199546485260771,
   "loopEnd": 0.07732426303854875,
@@ -65,5 +58,23 @@
   "loopEnd": 0.5196598639455783,
   "rms": 0.2218,
   "match": 0.823
+ },
+ "manwail": {
+  "loopStart": 0.7999773242630386,
+  "loopEnd": 1.7306349206349205,
+  "rms": 0.2633,
+  "match": 0.545
+ },
+ "manhilo": {
+  "loopStart": 0.9,
+  "loopEnd": 1.8535827664399094,
+  "rms": 0.2667,
+  "match": 0.745
+ },
+ "manyelp": {
+  "loopStart": 0.7,
+  "loopEnd": 1.6235374149659865,
+  "rms": 0.2991,
+  "match": 0.377
  }
 }

@@ -319,7 +319,7 @@ function render() {
     const tone = currentTone();
     if (held('ptt') && engine.micOn) mode = 'PA · ЭФИР';
     else if (held('horn')) mode = 'AIR HORN';
-    else if (held('man')) mode = state.mode === 4 ? TONE_NAME[tone] : tone ? 'MAN' : (engine.opts.variant.man === 'wolf' ? 'ВОЛК' : 'MAN');
+    else if (held('man')) mode = state.mode === 4 ? TONE_NAME[tone] : tone ? TONE_NAME[tone] + ' · MAN' : (engine.opts.variant.man === 'wolf' ? 'ВОЛК' : 'MAN');
     else if (tone && state.mode !== 4) mode = TONE_NAME[tone];
     else if (state.mode === 5) mode = state.radioName ? 'RADIO ♪' : 'RADIO · нет файла';
     else mode = MODES[state.mode];
@@ -345,7 +345,7 @@ requestAnimationFrame(frame);
 
 // ---------------------------------------------------------------- статус, отклик
 let statusTimer = 0;
-const IDLE_HINT = () => state.power ? 'HILO / YELP / WAIL воют сами · MAN — ручной вой · HORN — ревун' : 'Поверни OFF/VOL, чтобы включить пульт.';
+const IDLE_HINT = () => state.power ? 'HILO / YELP / WAIL воют сами · держи MAN — свой звук в каждом положении · HORN — ревун' : 'Поверни OFF/VOL, чтобы включить пульт.';
 function flashStatus(text, warn = false) {
   const s = $('status');
   s.textContent = text;

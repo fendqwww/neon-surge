@@ -10,7 +10,9 @@ export const VARIANTS = {
   horn: [{ id: 'horn3', name: 'HORN 1' }, { id: 'horn', name: 'HORN 2' }, { id: 'horn2', name: 'HORN 3' }],
 };
 
-const FILES = ['wail', 'yelp', 'yelp2', 'pulsar', 'horn', 'horn2', 'horn3', 'wolf', 'tone'];
+const FILES = ['wail', 'yelp', 'yelp2', 'pulsar', 'horn', 'horn2', 'horn3', 'wolf', 'tone', 'manwail', 'manhilo', 'manyelp'];
+// что блок выдаёт при зажатой MAN в каждом положении — записи целиком (видео 3 и 4)
+const MAN_SEG = { [1]: 'manwail', [3]: 'manhilo', [2]: 'manyelp' };
 const LEVEL = 0.3; // целевой RMS, чтобы все записи звучали ровно
 
 // Ручная сирена (MAN), снято с записи блока:
@@ -202,23 +204,19 @@ export class Engine {
     const tone = st.tone;
 
     // HILO / YELP / WAIL воют сами, как только выбраны (видео 4, 20–22.6 с — MAN не нажат).
-    // MAN в этих положениях — ручной вой поверх, отпустил — тон режима возвращается.
+    // Зажатая MAN меняет идущий звук на то, что блок выдаёт в этом положении (запись целиком),
+    // отпустил — возвращается тон ручки.
     if (tone && tone !== TONE.PHASER) {
       if (pressed) {
-        if (this.siren) {
-          const f = this.peakHz() || 1000;
+        const name = MAN_SEG[tone];
+        if (!this.manSeg || this.manSeg.name !== name) {
+          if (this.manSeg) this.stopVoice(this.manSeg, 0.03);
           this.stopSiren(0.03);
-          this.manF = Math.max(MAN.start, Math.min(MAN.max, f));
+          this.manSeg = this.voice(name, { fade: 0.012 });
         }
-        if (this.manF < MAN.start) this.manF = MAN.start;
-        const room = Math.max(0, 1 - this.manF / MAN.max);
-        this.manF = Math.min(MAN.max, this.manF + MAN.rise * Math.sqrt(room) * dt);
-        this.ensureMan(0.02);
-        const t = this.ctx.currentTime;
-        this.manV.src.playbackRate.setTargetAtTime(this.manF / this.meta.tone.hz, t, 0.012);
-        this.manV.gain.gain.setTargetAtTime(this.manV.lvl, t, 0.02);
         return;
       }
+      if (this.manSeg) { this.stopVoice(this.manSeg, 0.05); this.manSeg = null; }
       if (!this.siren || this.siren.tone !== tone) {
         if (this.siren) this.stopSiren(0.03);
         this.startSiren(tone, 0.03);
@@ -227,6 +225,7 @@ export class Engine {
       return;
     }
 
+    if (this.manSeg) { this.stopVoice(this.manSeg, 0.04); this.manSeg = null; }
     if (this.siren) {
       if (!pressed) {
         const f = this.peakHz() || 1200;
@@ -314,6 +313,7 @@ export class Engine {
     this.manF = 0;
     if (this.manV) { this.stopVoice(this.manV, 0.03); this.manV = null; }
     if (this.wolfV) { this.stopVoice(this.wolfV, 0.03); this.wolfV = null; }
+    if (this.manSeg) { this.stopVoice(this.manSeg, 0.03); this.manSeg = null; }
     this.apply();
   }
 
