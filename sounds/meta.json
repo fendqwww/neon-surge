@@ -48,19 +48,16 @@
   "match": 0.498,
   "loopLen": 0.052
  },
- "howl": {
-  "loopStart": 0.0,
-  "loopEnd": 1.0091156462585034,
-  "rms": 0.2765,
-  "match": 0.973,
-  "loopLen": 1.009,
-  "hz": 613.7
- },
  "tone": {
   "loopStart": 0.0,
   "loopEnd": 0.5035600907029478,
   "rms": 0.4311,
   "match": 0.997,
   "hz": 904.4
+ },
+ "wolf": {
+  "oneShot": true,
+  "rms": 0.1816,
+  "dur": 2.675
  }
 }

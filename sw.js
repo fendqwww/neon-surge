@@ -1,10 +1,10 @@
 // HAZARD 7007 — офлайн-кэш пульта и записей
-const CACHE = 'hazard7007-v3';
+const CACHE = 'hazard7007-v4';
 const FILES = [
   './', './index.html', './css/style.css', './js/app.js', './js/engine.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
   './sounds/meta.json', './sounds/wail.wav', './sounds/yelp.wav', './sounds/yelp2.wav', './sounds/pulsar.wav',
-  './sounds/pulsar2.wav', './sounds/horn.wav', './sounds/horn2.wav', './sounds/howl.wav', './sounds/tone.wav',
+  './sounds/pulsar2.wav', './sounds/horn.wav', './sounds/horn2.wav', './sounds/wolf.wav', './sounds/tone.wav',
 ];
 
 self.addEventListener('install', (e) => {

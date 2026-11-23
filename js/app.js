@@ -18,6 +18,7 @@ const SVGNS = 'http://www.w3.org/2000/svg';
 const dash = $('dash');
 const panel = $('panel');
 const engine = new Engine();
+if (location.search.includes('debug')) window.__eng = engine;
 
 const store = {
   get(k, d) { try { const v = localStorage.getItem('hz7007.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -66,7 +67,7 @@ const TONE_NAME = { [TONE.WAIL]: 'WAIL', [TONE.YELP]: 'YELP', [TONE.HILO]: 'HI-L
 function sync() {
   engine.set({
     tone: currentTone(),
-    man: state.power && !SIREN_MODES.has(state.mode) && held('man'),
+    man: state.power && held('man'),
     horn: state.power && held('horn'),
     ptt: state.power && held('ptt') && engine.micOn,
     radio: state.power && state.mode === 5,
@@ -242,7 +243,6 @@ function press(kind, src, down) {
   if (now === was) return;
   if (now) {
     haptic();
-    if (kind === 'man' && SIREN_MODES.has(state.mode)) state.alt = !state.alt;
     if (kind === 'ptt' && !engine.micOn) { set.clear(); startMic(true); render(); return; }
   }
   sync();
@@ -318,8 +318,8 @@ function render() {
     const tone = currentTone();
     if (held('ptt') && engine.micOn) mode = 'PA · ЭФИР';
     else if (held('horn')) mode = 'AIR HORN';
-    else if (tone) mode = TONE_NAME[tone];
-    else if (held('man')) mode = 'MAN';
+    else if (held('man')) mode = engine.opts.variant.man === 'wolf' ? 'MAN · ВОЛК' : 'MAN';
+    else if (tone) mode = state.mode === 1 ? (VARIANTS.yelp.find((v) => v.id === engine.opts.variant.yelp) || {}).name || 'YELP' : TONE_NAME[tone];
     else if (state.mode === 5) mode = state.radioName ? 'RADIO ♪' : 'RADIO · нет файла';
     else mode = MODES[state.mode];
   }
@@ -344,7 +344,7 @@ requestAnimationFrame(frame);
 
 // ---------------------------------------------------------------- статус, отклик
 let statusTimer = 0;
-const IDLE_HINT = () => state.power ? 'MAN — тон / ручной вой · HORN — ревун · тангента — громкая связь' : 'Поверни OFF/VOL, чтобы включить пульт.';
+const IDLE_HINT = () => state.power ? 'MAN — держи: ручная сирена · HORN — ревун · тангента — громкая связь' : 'Поверни OFF/VOL, чтобы включить пульт.';
 function flashStatus(text, warn = false) {
   const s = $('status');
   s.textContent = text;
@@ -384,7 +384,7 @@ sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.close(); 
 
 // варианты звуков
 const variantsBox = $('variants');
-const VAR_TITLE = { yelp: 'YELP', pulsar: 'PULSAR (YELP + MAN)', horn: 'HORN', man: 'MAN — ручной вой' };
+const VAR_TITLE = { yelp: 'Положение YELP', man: 'Кнопка MAN', horn: 'Кнопка HORN' };
 for (const kind of Object.keys(VARIANTS)) {
   const saved = state.variant[kind];
   if (VARIANTS[kind].some((v) => v.id === saved)) engine.opts.variant[kind] = saved;

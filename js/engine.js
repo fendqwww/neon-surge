@@ -5,20 +5,18 @@
 export const TONE = { OFF: 0, WAIL: 1, YELP: 2, HILO: 3, PHASER: 4 };
 
 export const VARIANTS = {
-  yelp: [{ id: 'yelp', name: 'YELP 1' }, { id: 'yelp2', name: 'YELP 2' }],
-  pulsar: [{ id: 'pulsar', name: 'PULSAR 1' }, { id: 'pulsar2', name: 'PULSAR 2' }],
+  yelp: [{ id: 'yelp', name: 'YELP 1' }, { id: 'yelp2', name: 'YELP 2' }, { id: 'pulsar', name: 'PULSAR 1' }, { id: 'pulsar2', name: 'PULSAR 2' }],
+  man: [{ id: 'tone', name: 'Ручная сирена' }, { id: 'wolf', name: 'Волк' }],
   horn: [{ id: 'horn', name: 'HORN 1' }, { id: 'horn2', name: 'HORN 2' }],
-  man: [{ id: 'tone', name: 'Тон блока' }, { id: 'howl', name: 'Вой' }],
 };
 
-const FILES = ['wail', 'yelp', 'yelp2', 'pulsar', 'pulsar2', 'horn', 'horn2', 'howl', 'tone'];
+const FILES = ['wail', 'yelp', 'yelp2', 'pulsar', 'pulsar2', 'horn', 'horn2', 'wolf', 'tone'];
 const LEVEL = 0.3; // целевой RMS, чтобы все записи звучали ровно
 
-// параметры ручного воя по записям: разгон и выбег
-const MAN_PROFILE = {
-  tone: { max: 1750, up: 4.2, down: 0.95, floor: 60 },
-  howl: { max: 620, up: 5.5, down: 0.9, floor: 40 },
-};
+// Ручная сирена (MAN), снято с записи блока:
+// держишь — разгон ~370 → 1430 Гц за 0.27 с (≈3900 Гц/с), потолок ~1500 Гц;
+// отпустил — спад по экспоненте (1216 → 484 Гц за 0.72 с, k ≈ 1.27/с), ниже ~300 Гц глохнет.
+const MAN = { start: 370, max: 1500, rise: 6200, fall: 1.27, cut: 300 };
 
 function silentWavUrl() {
   const rate = 8000, n = rate / 2, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
@@ -48,7 +46,8 @@ export class Engine {
     this.manV = null;
     this.manF = 0;
     this.state = { tone: 0, man: false, horn: false, ptt: false, radio: false };
-    this.opts = { volume: 0.7, micDb: 18, variant: { yelp: 'yelp', pulsar: 'pulsar', horn: 'horn', man: 'tone' } };
+    this.opts = { volume: 0.7, micDb: 18, variant: { yelp: 'yelp', horn: 'horn', man: 'tone' } };
+    this.wolfV = null;
   }
 
   // Можно звать на любой жест — контекст создаётся один раз.
@@ -127,7 +126,7 @@ export class Engine {
     if (!this.ready) return;
     // перезапускаем звучащий тон, чтобы вариант применился сразу
     if (this.siren) { const t = this.siren.tone; this.stopSiren(); this.startSiren(t); }
-    if (kind === 'man' && this.manV) { this.stopVoice(this.manV, 0.05); this.manV = null; this.manF = 0; }
+    if (kind === 'man') this.reset();
   }
 
   // ---------- воспроизведение петель
@@ -161,7 +160,7 @@ export class Engine {
     switch (tone) {
       case TONE.WAIL: return 'wail';
       case TONE.YELP: return this.opts.variant.yelp;
-      case TONE.PHASER: return this.opts.variant.pulsar;
+      case TONE.PHASER: return 'pulsar';
       case TONE.HILO: return 'tone';
       default: return null;
     }
@@ -192,29 +191,53 @@ export class Engine {
 
   stopSiren() { if (this.siren) { this.stopVoice(this.siren, 0.03); this.siren = null; } }
 
-  // ручной вой: разгон, пока держишь, и выбег после отпускания
+  // ручная сирена: разгон, пока держишь, спад после отпускания; повторное нажатие
+  // продолжает с текущей высоты — отсюда «спадающий ритм» при частых нажатиях
   manTick() {
-    if (!this.ready) return;
-    const id = this.opts.variant.man, p = MAN_PROFILE[id], dt = 0.02;
-    const held = this.state.man && !this.state.horn;
-    if (held) this.manF += ((p.max - this.manF) * p.up + p.floor) * dt;
-    else this.manF -= (this.manF * p.down + p.floor * 0.6) * dt;
-    this.manF = Math.max(0, Math.min(p.max, this.manF));
-    if (this.manF <= 1 && !held) {
-      if (this.manV) { this.stopVoice(this.manV, 0.05); this.manV = null; }
+    if (!this.ready || this.opts.variant.man !== 'tone') return;
+    const dt = 0.02;
+    const held = this.state.man && !this.state.horn && !this.state.ptt;
+    if (held) {
+      if (this.manF < MAN.start) this.manF = MAN.start;
+      const room = Math.max(0, 1 - this.manF / MAN.max);
+      this.manF = Math.min(MAN.max, this.manF + MAN.rise * Math.sqrt(room) * dt);
+    } else {
+      this.manF *= Math.exp(-MAN.fall * dt);
+    }
+    const alive = held || this.manF > MAN.cut;
+    if (!alive) {
+      this.manF = 0;
+      if (this.manV) { this.stopVoice(this.manV, 0.06); this.manV = null; this.apply(); }
       return;
     }
-    if (!this.manV) this.manV = this.voice(id, { rate: 0.2, gain: 0, fade: 0.01 });
-    const hz = this.meta[id].hz;
-    const rate = Math.max(0.05, this.manF / hz);
-    const lvlK = Math.min(1, this.manF / (p.max * 0.35));
+    const fresh = !this.manV;
+    if (fresh) this.manV = this.voice('tone', { rate: this.manF / this.meta.tone.hz, gain: 1, fade: 0.012, dest: this.master });
     const t = this.ctx.currentTime;
-    this.manV.src.playbackRate.setTargetAtTime(rate, t, 0.015);
-    this.manV.gain.gain.setTargetAtTime(this.manV.lvl * lvlK * lvlK * (this.state.horn ? 0 : 1), t, 0.02);
+    const lvl = this.manV.lvl * Math.min(1, (this.manF - MAN.cut) / 120 + (held ? 1 : 0));
+    this.manV.src.playbackRate.setTargetAtTime(this.manF / this.meta.tone.hz, t, 0.012);
+    if (!fresh) this.manV.gain.gain.setTargetAtTime(Math.min(this.manV.lvl, lvl), t, 0.02);
+    if (fresh) this.apply();
+  }
+
+  // «Волк»: записанный вой целиком, каждое нажатие запускает его заново
+  wolf() {
+    const ctx = this.ctx, b = this.buf.wolf;
+    if (this.wolfV) this.stopVoice(this.wolfV, 0.03);
+    const s = ctx.createBufferSource(); s.buffer = b;
+    const g = ctx.createGain(); const lvl = Math.min(3, LEVEL / this.meta.wolf.rms);
+    const t = ctx.currentTime;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(lvl, t + 0.004);
+    s.connect(g).connect(this.master);
+    s.start(t);
+    const v = { src: s, gain: g, lvl };
+    s.onended = () => { if (this.wolfV === v) { this.wolfV = null; this.apply(); } };
+    this.wolfV = v;
   }
 
   set(patch) {
+    const wasMan = this.state.man;
     Object.assign(this.state, patch);
+    if (this.ready && this.state.man && !wasMan && this.opts.variant.man === 'wolf' && !this.state.ptt) this.wolf();
     this.apply();
   }
 
@@ -229,7 +252,9 @@ export class Engine {
     const hornOn = s.horn && !s.ptt;
     if (hornOn && !this.hornV) this.hornV = this.voice(this.opts.variant.horn, { fade: 0.004, dest: this.master });
     if (!hornOn && this.hornV) { this.stopVoice(this.hornV, 0.03); this.hornV = null; }
-    this.ramp(this.sirenGate.gain, s.ptt || hornOn ? 0 : 1, 0.012);
+    // MAN (ручная сирена или волк) перекрывает тон сирены, пока звучит
+    const manOn = !!this.manV || !!this.wolfV;
+    this.ramp(this.sirenGate.gain, s.ptt || hornOn || manOn ? 0 : 1, 0.012);
     this.ramp(this.radioGate.gain, s.radio && !s.ptt && !hornOn ? 1 : 0, 0.04);
     if (this.micGate) this.ramp(this.micGate.gain, s.ptt ? 1 : 0, 0.01);
     if (s.radio) this.ensureRadio(); else this.stopRadio();
@@ -239,6 +264,8 @@ export class Engine {
     if (!this.ready) return;
     this.manF = 0;
     if (this.manV) { this.stopVoice(this.manV, 0.03); this.manV = null; }
+    if (this.wolfV) { this.stopVoice(this.wolfV, 0.03); this.wolfV = null; }
+    this.apply();
   }
 
   // текущая основная частота (для индикатора)
