@@ -7,16 +7,16 @@ export const TONE = { OFF: 0, WAIL: 1, YELP: 2, HILO: 3, PHASER: 4 };
 export const VARIANTS = {
   yelp: [{ id: 'yelp', name: 'YELP 1' }, { id: 'yelp2', name: 'YELP 2' }],
   man: [{ id: 'tone', name: 'Ручная сирена' }, { id: 'wolf', name: 'Волк' }],
-  horn: [{ id: 'horn', name: 'HORN 1' }, { id: 'horn2', name: 'HORN 2' }],
+  horn: [{ id: 'horn3', name: 'HORN 1' }, { id: 'horn', name: 'HORN 2' }, { id: 'horn2', name: 'HORN 3' }],
 };
 
-const FILES = ['wail', 'yelp', 'yelp2', 'pulsar', 'pulsar2', 'horn', 'horn2', 'wolf', 'tone'];
+const FILES = ['wail', 'yelp', 'yelp2', 'pulsar', 'horn', 'horn2', 'horn3', 'wolf', 'tone'];
 const LEVEL = 0.3; // целевой RMS, чтобы все записи звучали ровно
 
 // Ручная сирена (MAN), снято с записи блока:
 // держишь — разгон ~370 → 1430 Гц за 0.27 с (≈3900 Гц/с), потолок ~1500 Гц;
 // отпустил — спад по экспоненте (1216 → 484 Гц за 0.72 с, k ≈ 1.27/с), ниже ~300 Гц глохнет.
-const MAN = { start: 370, max: 1500, rise: 6200, fall: 1.27, cut: 300, spinTo: 1150 };
+const MAN = { start: 370, max: 1450, rise: 2600, fall: 0.9, cut: 300, spinTo: 1150 };
 
 function silentWavUrl() {
   const rate = 8000, n = rate / 2, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
@@ -46,7 +46,7 @@ export class Engine {
     this.manV = null;
     this.manF = 0;
     this.state = { tone: 0, man: false, horn: false, ptt: false, radio: false };
-    this.opts = { volume: 0.7, micDb: 18, variant: { yelp: 'yelp', horn: 'horn', man: 'tone' } };
+    this.opts = { volume: 0.7, micDb: 18, variant: { yelp: 'yelp', horn: 'horn3', man: 'tone' } };
     this.wolfV = null;
   }
 
@@ -199,7 +199,7 @@ export class Engine {
   manTick() {
     if (!this.ready) return;
     const st = this.state, dt = 0.02;
-    const pressed = st.man && !st.horn && !st.ptt;
+    const pressed = st.man && !st.ptt; // MAN и HORN можно держать вместе — «кряк» поверх тона
     const tone = st.tone;
 
     if (this.siren) {
@@ -221,7 +221,8 @@ export class Engine {
       const room = Math.max(0, 1 - this.manF / MAN.max);
       this.manF = Math.min(MAN.max, this.manF + MAN.rise * Math.sqrt(room) * dt);
       // HILO / YELP / WAIL включаются сразу, как на видео; PA — после разгона (видео 4)
-      if (tone && (tone !== TONE.PHASER || this.manF >= MAN.spinTo)) {
+      // на PA нажатие во время спада сразу даёт всплеск трели (видео 4, 13–14.6 с)
+      if (tone && (tone !== TONE.PHASER || this.manF >= MAN.spinTo || (this.manV && this.manF > 650))) {
         this.startSiren(tone, tone === TONE.PHASER ? 0.05 : 0.008);
         if (this.manV) { this.stopVoice(this.manV, 0.04); this.manV = null; }
         return;
@@ -273,11 +274,11 @@ export class Engine {
   apply() {
     if (!this.ready) return;
     const s = this.state;
-    // HORN перекрывает сирену, PTT глушит всё
+    // HORN ложится поверх тона (как на видео 3, 8–10 с), тон под ним приглушается; PTT глушит всё
     const hornOn = s.horn && !s.ptt;
     if (hornOn && !this.hornV) this.hornV = this.voice(this.opts.variant.horn, { fade: 0.004, dest: this.master });
     if (!hornOn && this.hornV) { this.stopVoice(this.hornV, 0.03); this.hornV = null; }
-    this.ramp(this.sirenGate.gain, s.ptt || hornOn ? 0 : 1, 0.012);
+    this.ramp(this.sirenGate.gain, s.ptt ? 0 : hornOn ? 0.4 : 1, 0.012);
     this.ramp(this.radioGate.gain, s.radio && !s.ptt && !hornOn ? 1 : 0, 0.04);
     if (this.micGate) this.ramp(this.micGate.gain, s.ptt ? 1 : 0, 0.01);
     if (s.radio) this.ensureRadio(); else this.stopRadio();
