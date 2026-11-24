@@ -24,7 +24,7 @@
 
   const T = { OFF: 0, WAIL: 1, YELP: 2, HILO: 3, PHASER: 4 };
   const TONE_PAT = { 1: 'wail', 2: 'yelp', 3: 'hilo', 4: 'phaser' };
-  const LOOPS = ['wail', 'yelp']; // PHASER, HI-LO и MAN — из ровного тона блока по контуру
+  const LOOPS = ['wail', 'yelp', 'phaser']; // HI-LO и MAN — из ровного тона блока по контуру
 
   // тембр синтеза: обертоны как на записи (верх мягкий, без писка)
   const TIMBRE = [1, 0.02, 0.035, 0, 0.01];
@@ -85,7 +85,7 @@
 
     get useRec() {
       const r = this.rec;
-      return this.source === 'rec' && !!(r.wail && r.yelp && r.tone);
+      return this.source === 'rec' && !!(r.wail && r.yelp && r.phaser && r.tone);
     }
 
     message(m) {

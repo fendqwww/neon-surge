@@ -88,8 +88,9 @@ export class Engine {
     // тон сирены: телефонный динамик сильнее всего «орёт» около 2 кГц — там, где вой упирается в верх.
     // На видео верх тоже на 4–8 дБ тише середины (рупор и микрофон). Мягко убираем крик и добавляем «тела».
     const bq = (type, f, q, g) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = g; return b; };
-    this.toneIn = bq('peaking', 1900, 0.9, -5);
-    this.toneIn.connect(bq('lowshelf', 650, 0.7, 2.5)).connect(bq('highshelf', 4200, 0.7, -3)).connect(this.master);
+    // записи идут как есть, без эквалайзера
+    this.toneIn = ctx.createGain();
+    this.toneIn.connect(this.master);
   }
 
   async _start() {
@@ -163,7 +164,7 @@ export class Engine {
   // записи блока: WAIL, YELP, HORN, ровный тон (из него PHASER, HI-LO и MAN) и «Волк»
   async loadSounds() {
     const meta = await (await this.fetchOk('sounds/meta.json')).json();
-    const names = ['wail', 'yelp', 'horn', 'tone'];
+    const names = ['wail', 'yelp', 'phaser', 'horn', 'tone'];
     let ok = 0;
     await Promise.all(names.map(async (name) => {
       try {

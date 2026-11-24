@@ -21,9 +21,10 @@ OUT = os.path.join(ROOT, 'sounds')
 
 # какие куски брать (секунды в видео) — подобраны по спектрограммам: только чистый тон, без наложений
 CUTS = {
-    'wail':   ('v3', 12.60, 17.05, 0.080),   # один полный цикл 1120 → 1767 → 1126 Гц (поверх держали HORN — убираем)
-    'yelp':   ('v4', 20.45, 21.10, 0.012),   # два цикла 520 ↔ 1775 Гц
-    'horn':   ('v3', 6.20, 6.62, 0.020),     # самый чистый HORN (без тона под ним), с началом нажатия
+    'wail':   ('v3', 12.60, 17.05, 0.150),   # один полный цикл 1120 → 1767 → 1126 Гц, запись как есть
+    'yelp':   ('v4', 20.45, 21.10, 0.030),   # два цикла 520 ↔ 1775 Гц
+    'phaser': ('v4', 7.62, 8.10, 0.025),     # ~10 циклов 720 ↔ 1745 Гц
+    'horn':   ('v3', 6.20, 6.62, 0.030),     # самый чистый HORN, с началом нажатия
 }
 
 
@@ -95,7 +96,7 @@ def make_loop(x, a, b, xf):
     return L
 
 
-def level(x, rms_db=-5.5, peak=0.944):
+def level(x, rms_db=-10.0, peak=0.944):
     """Одинаковая громкость; редкие пики мягко прижимаются к потолку."""
     x = x / (np.sqrt(np.mean(x ** 2)) + 1e-9) * 10 ** (rms_db / 20)
     knee = 0.85
@@ -153,10 +154,9 @@ def main():
         x = vids[v]
         pad = int(0.3 * SR)
         a0, b0 = int(t0 * SR) - pad, int(t1 * SR) + pad
-        y = band(x[a0:b0], 250, 7500)
+        y = band(x[a0:b0], 150, 9000)
         if name == 'wail':
-            y = isolate(y, peak_track(y, 1000, 1950), bw=60)
-        y = flatten(y, 0.6)
+            pass  # запись как есть: без вырезания и выравнивания (так звучит живее всего)
         a, b, xf = pad, pad + int((t1 - t0) * SR), int(xfs * SR)
         loop_start = 0
         if name == 'horn':
@@ -182,7 +182,7 @@ def main():
         print(f'{name:7s} {len(body) / SR:5.2f} с  шов {c:.3f}  {meta[name]["from"]}')
     if tone_src:
         x = load(tone_src)
-        y = level(flatten(band(x, 250, 7500), 0.85))
+        y = level(band(x, 150, 9000))
         save(os.path.join(OUT, 'tone.wav'), y)
         meta['tone'] = {'loopStart': 0, 'dur': round(len(y) / SR, 5), 'hz': 904.4, 'from': 'v1, ровный тон'}
         print(f'tone    {len(y) / SR:5.2f} с  904.4 Гц')
