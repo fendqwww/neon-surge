@@ -18,6 +18,7 @@
 
 html, body {
   margin: 0;
+  touch-action: manipulation; /* без зума по двойному тапу */
   height: 100%;
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Arial, sans-serif;
