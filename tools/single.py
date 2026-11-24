@@ -20,6 +20,22 @@ def b64(p):
         return base64.b64encode(f.read()).decode()
 
 
+def wav_half(name):
+    """Петлю ужимаем до 22 кГц (в записях нет ничего выше 7.5 кГц): через БПФ, шов петли остаётся целым."""
+    import wave
+    import numpy as np
+    w = wave.open(os.path.join(ROOT, 'sounds', name))
+    sr = w.getframerate(); x = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float64)
+    n = len(x) - len(x) % 2
+    X = np.fft.rfft(x[:n]); y = np.fft.irfft(X[:n // 4 + 1], n // 2) / 2
+    import io
+    buf = io.BytesIO()
+    with wave.open(buf, 'wb') as o:
+        o.setnchannels(1); o.setsampwidth(2); o.setframerate(sr // 2)
+        o.writeframes(np.clip(np.round(y), -32768, 32767).astype(np.int16).tobytes())
+    return 'data:audio/wav;base64,' + base64.b64encode(buf.getvalue()).decode()
+
+
 def wolf_data_uri():
     # «Волк» сжимаем в MP3 (в WAV он ~240 КБ); без ffmpeg кладём WAV как есть
     src = os.path.join(ROOT, 'sounds', 'wolf.wav')
@@ -31,6 +47,15 @@ def wolf_data_uri():
                 return 'data:audio/mpeg;base64,' + base64.b64encode(f.read()).decode()
     except (OSError, subprocess.CalledProcessError):
         return 'data:audio/wav;base64,' + b64('sounds/wolf.wav')
+
+
+def files_json():
+    import json
+    files = {'sounds/meta.json': 'data:application/json;base64,' + b64('sounds/meta.json'),
+             'sounds/wolf.wav': wolf_data_uri()}
+    for n in ('wail', 'yelp', 'phaser', 'horn', 'tone'):
+        files['sounds/' + n + '.wav'] = wav_half(n + '.wav')
+    return json.dumps(files)
 
 
 def safe_script(js):
@@ -62,7 +87,7 @@ def main():
         '<script id="hz-synth">\n' + safe_script(synth) + '\n</script>\n'
         '<script>\n'
         "window.HZ_SYNTH_URL = URL.createObjectURL(new Blob([document.getElementById('hz-synth').textContent], { type: 'text/javascript' }));\n"
-        "window.HZ_WOLF_URL = '" + wolf_data_uri() + "';\n"
+        "window.HZ_FILES = " + files_json() + ";\n"
         '</script>\n'
         '<script type="module">\n' + safe_script(bundle) + '\n</script>'
     )

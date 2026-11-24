@@ -30,7 +30,7 @@ const state = {
   holds: { man: new Set(), horn: new Set(), ptt: new Set() },
   volume: store.get('volume', 0.8),
   manStyle: store.get('manStyle', 'siren'),   // MAN на STANDBY / RADIO: ручная сирена или «Волк»
-  timbre: store.get('timbre', 'clean'),
+  source: store.get('source', 'rec'),          // звук: записи блока или синтез
   micDb: store.get('micDb', 18),
   wake: store.get('wake', true),
   haptic: store.get('haptic', true),
@@ -43,9 +43,9 @@ const state = {
 if (!(state.mode >= 0 && state.mode < MODES.length)) state.mode = 3;
 if (!(state.volume > 0.02)) state.volume = 0.8;
 if (!['siren', 'wolf'].includes(state.manStyle)) state.manStyle = 'siren';
-if (!['clean', 'hard'].includes(state.timbre)) state.timbre = 'clean';
+if (!['rec', 'synth'].includes(state.source)) state.source = 'rec';
 engine.opts.volume = state.volume;
-engine.opts.timbre = state.timbre;
+engine.opts.source = state.source;
 engine.opts.micDb = state.micDb;
 
 const held = (k) => state.holds[k].size > 0;
@@ -523,9 +523,9 @@ function segRow(title, opts, value, onPick) {
   variantsBox.appendChild(row);
 }
 if (!['toggle', 'hold'].includes(state.manSiren)) state.manSiren = 'toggle';
-segRow('Тембр', [{ id: 'clean', name: 'Чистый' }, { id: 'hard', name: 'Жёсткий' }], state.timbre, (v) => {
-  state.timbre = v.id; store.set('timbre', v.id); engine.setTimbre(v.id);
-  flashStatus(v.id === 'hard' ? 'тембр жёсткий' : 'тембр чистый');
+segRow('Звук', [{ id: 'rec', name: 'Запись с блока' }, { id: 'synth', name: 'Синтез' }], state.source, (v) => {
+  state.source = v.id; store.set('source', v.id); engine.setSource(v.id);
+  flashStatus(v.id === 'rec' ? 'звук — записи с видео блока' : 'звук — синтез по замерам');
 });
 segRow('MAN на HILO / YELP / WAIL', [{ id: 'toggle', name: 'Переключает' }, { id: 'hold', name: 'Пока держишь' }], state.manSiren, (v) => {
   state.manSiren = v.id; store.set('manSiren', v.id);

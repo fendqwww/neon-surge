@@ -1,6 +1,6 @@
 // HAZARD 7007 — звуковой движок.
-// Тоны блока генерирует synth.js в отдельном звуковом потоке (AudioWorklet) — без щелчков и задержек.
-// Частоты, скорости воя и HORN сняты с видео настоящего Hazard 7007. «Волк» — запись с видео 2.
+// Звучат записи настоящего Hazard 7007 с видео (sounds/*.wav); synth.js в отдельном звуковом потоке
+// (AudioWorklet) решает, что и с какой высоты играть, и плавно переходит между записями.
 
 export const TONE = { OFF: 0, WAIL: 1, YELP: 2, HILO: 3, PHASER: 4 };
 
@@ -24,7 +24,7 @@ export class Engine {
     this.ready = false;
     this.node = null;
     this.state = { power: false, tone: 0, man: 'off', manHeld: false, horn: false, mute: false, radio: false };
-    this.opts = { volume: 0.8, micDb: 18, timbre: 'clean' };
+    this.opts = { volume: 0.8, micDb: 18, source: 'rec' };
     this.hz = 0;          // текущая частота тона (для дисплея)
     this.horning = false;
     this.wolfing = false;
@@ -118,27 +118,57 @@ export class Engine {
     }
     node.connect(this.master);
     this.node = node;
-    this.send({ type: 'timbre', id: this.opts.timbre });
+    this.send({ type: 'source', id: this.opts.source });
     this.ready = true;
     this.push();
-    this.loadWolf();
     if (this.onReady) this.onReady();
+    // записи грузятся сразу после включения; пока грузятся (доли секунды) — звучит синтез по тем же замерам
+    this.soundsPromise = this.loadSounds().catch(() => false);
   }
 
-  // «Волк» — запись с блока (видео 2); если не скачалась, остальное работает
-  async loadWolf() {
+  // адрес файла: обычный сайт — рядом с js/, сборка одним файлом — из window.HZ_FILES
+  fileUrl(path) {
+    return (window.HZ_FILES && window.HZ_FILES[path]) || new URL('../' + path, import.meta.url);
+  }
+
+  async fetchOk(path) {
+    let last;
     for (let i = 0; i < 3; i++) {
       try {
-        const r = await fetch(window.HZ_WOLF_URL || new URL('../sounds/wolf.wav', import.meta.url), { cache: i ? 'reload' : 'default' });
-        if (!r.ok) continue;
-        const ab = await r.arrayBuffer();
-        const buf = await new Promise((res, rej) => this.ctx.decodeAudioData(ab, res, rej));
-        const pcm = new Float32Array(buf.getChannelData(0));
-        this.send({ type: 'wolfData', pcm }, [pcm.buffer]);
-        this.wolfReady = true;
-        return;
-      } catch { /* ещё раз */ }
+        const r = await fetch(this.fileUrl(path), { cache: i ? 'reload' : 'default' });
+        if (r.ok) return r;
+        last = new Error('HTTP ' + r.status);
+      } catch (e) { last = e; }
     }
+    throw last;
+  }
+
+  async decode(path) {
+    const ab = await (await this.fetchOk(path)).arrayBuffer();
+    const buf = await new Promise((res, rej) => this.ctx.decodeAudioData(ab, res, rej));
+    return new Float32Array(buf.getChannelData(0));
+  }
+
+  // записи блока: WAIL, YELP, PHASER, HORN, ровный тон (MAN и HI-LO) и «Волк»
+  async loadSounds() {
+    const meta = await (await this.fetchOk('sounds/meta.json')).json();
+    const names = ['wail', 'yelp', 'phaser', 'horn', 'tone'];
+    let ok = 0;
+    await Promise.all(names.map(async (name) => {
+      try {
+        const pcm = await this.decode('sounds/' + name + '.wav');
+        const m = meta[name] || {};
+        this.send({ type: 'sample', name, pcm, loopStart: m.loopStart || 0, track: m.track, step: m.trackStep, hz: m.hz }, [pcm.buffer]);
+        ok++;
+      } catch { /* без этой записи — синтез */ }
+    }));
+    try {
+      const pcm = await this.decode('sounds/wolf.wav');
+      this.send({ type: 'wolfData', pcm }, [pcm.buffer]);
+      this.wolfReady = true;
+    } catch { /* без «Волка» */ }
+    this.recReady = ok === names.length;
+    return this.recReady;
   }
 
   onSynth(m) {
@@ -146,6 +176,7 @@ export class Engine {
     this.hz = m.f;
     this.horning = m.horn;
     this.wolfing = m.wolf;
+    this.playingRec = m.rec;
   }
 
   resume() { if (this.ctx) this.unlock(); }
@@ -164,9 +195,10 @@ export class Engine {
     if (this.ctx) this.ramp(this.volume.gain, this.curve(v), 0.05);
   }
 
-  setTimbre(id) {
-    this.opts.timbre = id;
-    if (this.ready) this.send({ type: 'timbre', id });
+  // 'rec' — записи блока, 'synth' — генерация по замерам
+  setSource(id) {
+    this.opts.source = id;
+    if (this.ready) this.send({ type: 'source', id });
   }
 
   // patch: power, tone (TONE), man ('off' | 'manual' | 'pa' | 'wolf'), manHeld, horn, mute (PTT), radio
