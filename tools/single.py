@@ -53,7 +53,7 @@ def files_json():
     import json
     files = {'sounds/meta.json': 'data:application/json;base64,' + b64('sounds/meta.json'),
              'sounds/wolf.wav': wolf_data_uri()}
-    for n in ('wail', 'yelp', 'phaser', 'horn', 'trill', 'tone'):
+    for n in ('wail', 'yelp', 'phaser', 'horn', 'tone'):
         files['sounds/' + n + '.wav'] = wav_half(n + '.wav')
     return json.dumps(files)
 
@@ -71,12 +71,12 @@ def main():
 
     # engine + app одним модулем
     engine = re.sub(r'^export\s+', '', engine, flags=re.M)
-    app = re.sub(r"^import\s+\{[^}]*\}\s+from\s+'./engine.js[^']*';\s*$", '', app, flags=re.M)
+    app = re.sub(r"^import\s+\{[^}]*\}\s+from\s+'./engine.js';\s*$", '', app, flags=re.M)
     bundle = engine + '\n' + app
 
     icon192 = 'data:image/png;base64,' + b64('icons/icon-192.png')
     touch = 'data:image/png;base64,' + b64('icons/apple-touch-icon.png')
-    html = html.replace('<link rel="stylesheet" href="css/style.css?v=26">', '<style>\n' + css + '\n</style>')
+    html = html.replace('<link rel="stylesheet" href="css/style.css">', '<style>\n' + css + '\n</style>')
     html = html.replace('<link rel="manifest" href="manifest.webmanifest">\n', '')
     html = html.replace('href="icons/icon-192.png"', 'href="' + icon192 + '"')
     html = html.replace('src="icons/icon-192.png"', 'src="' + icon192 + '"')
@@ -91,7 +91,7 @@ def main():
         '</script>\n'
         '<script type="module">\n' + safe_script(bundle) + '\n</script>'
     )
-    tag = '<script type="module" src="js/app.js?v=26"></script>'
+    tag = '<script type="module" src="js/app.js"></script>'
     if tag not in html:
         sys.exit('не нашёл подключение js/app.js в index.html')
     html = html.replace(tag, scripts)

@@ -5,7 +5,7 @@
 export const TONE = { OFF: 0, WAIL: 1, YELP: 2, HILO: 3, PHASER: 4 };
 
 function silentWavUrl() {
-  const rate = 44100, n = rate * 3, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const rate = 8000, n = rate / 2, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
   const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
   w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
   v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
@@ -24,7 +24,7 @@ export class Engine {
     this.ready = false;
     this.node = null;
     this.state = { power: false, tone: 0, man: 'off', manHeld: false, horn: false, mute: false, radio: false };
-    this.opts = { volume: 0.5, micDb: 18, source: 'rec' };
+    this.opts = { volume: 0.8, micDb: 18, source: 'rec' };
     this.hz = 0;          // текущая частота тона (для дисплея)
     this.horning = false;
     this.wolfing = false;
@@ -56,7 +56,6 @@ export class Engine {
         this.keepAlive.volume = 0.01;
       }
       if (this.keepAlive.paused) this.keepAlive.play().catch(() => {});
-      if (this.mediaEl && this.mediaEl.paused && this.useMedia !== false) this.mediaEl.play().catch(() => {});
     } catch { /* ignore */ }
     return this.running;
   }
@@ -77,47 +76,21 @@ export class Engine {
     this.post = this.master; // сюда же идёт микрофон
     this.volume = ctx.createGain();
     this.volume.gain.value = this.curve(this.opts.volume);
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -0.3; limiter.knee.value = 0; limiter.ratio.value = 20;
+    limiter.attack.value = 0.001; limiter.release.value = 0.08;
     this.analyser = ctx.createAnalyser();
     this.analyser.fftSize = 2048;
     this.analyser.smoothingTimeConstant = 0.3;
-    // без лимитера (как у образца): голоса не выше 0.975, громкость — линейная ручка
-    this.master.connect(this.volume).connect(this.analyser);
-    // Вывод. На iPhone звук из веб-аудио идёт «системным» путём — тонко, как пищалка.
-    // Видео (TikTok и любой плеер) iOS играет как медиа, с обработкой динамика: плотно и громко.
-    // Поэтому пускаем звук пульта через медиаплеер страницы (<audio> с потоком), как видео.
-    // Пока плеер не заиграл — звук идёт напрямую, чтобы не было тишины.
-    this.out = ctx.createGain();
-    this.analyser.connect(this.out);
-    this.direct = ctx.createGain();
-    this.out.connect(this.direct).connect(ctx.destination);
-    try {
-      if (ctx.createMediaStreamDestination && 'srcObject' in HTMLMediaElement.prototype) {
-        this.streamDest = ctx.createMediaStreamDestination();
-        this.out.connect(this.streamDest);
-        const el = document.createElement('audio');
-        el.setAttribute('playsinline', ''); el.autoplay = false;
-        el.srcObject = this.streamDest.stream;
-        el.addEventListener('playing', () => { this.mediaOut = true; this.ramp(this.direct.gain, 0, 0.03); });
-        el.addEventListener('pause', () => { this.mediaOut = false; this.ramp(this.direct.gain, 1, 0.03); });
-        el.style.display = 'none';
-        (document.body || document.documentElement).appendChild(el);
-        this.mediaEl = el;
-      }
-    } catch { this.mediaEl = null; }
+    this.master.connect(this.volume).connect(limiter).connect(this.analyser).connect(ctx.destination);
     this.radioGate = ctx.createGain(); this.radioGate.gain.value = 0;
     this.radioGate.connect(this.master);
-    // тон сирены: телефонный динамик сильнее всего «орёт» около 2 кГц — там, где вой упирается в верх.
-    // На видео верх тоже на 4–8 дБ тише середины (рупор и микрофон). Мягко убираем крик и добавляем «тела».
-    const bq = (type, f, q, g) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = g; return b; };
-    // записи идут как есть, без эквалайзера
-    this.toneIn = ctx.createGain();
-    this.toneIn.connect(this.master);
   }
 
   async _start() {
     const ctx = this.ctx;
     // HZ_SYNTH_URL — для сборки одним файлом (tools/single.py)
-    const url = window.HZ_SYNTH_URL || new URL('synth.js?v=26', import.meta.url);
+    const url = window.HZ_SYNTH_URL || new URL('synth.js', import.meta.url);
     let node = null;
     if (ctx.audioWorklet && window.AudioWorkletNode) {
       try {
@@ -143,7 +116,7 @@ export class Engine {
       };
       this.send = (m) => syn.message(m);
     }
-    node.connect(this.toneIn);
+    node.connect(this.master);
     this.node = node;
     // пульт включается только когда записи блока уже загружены — иначе первые секунды
     // звучал бы запасной синтез (писк), а потом звук «перескакивал» на записи
@@ -161,7 +134,7 @@ export class Engine {
 
   // адрес файла: обычный сайт — рядом с js/, сборка одним файлом — из window.HZ_FILES
   fileUrl(path) {
-    return (window.HZ_FILES && window.HZ_FILES[path]) || new URL('../' + path + '?v=26', import.meta.url);
+    return (window.HZ_FILES && window.HZ_FILES[path]) || new URL('../' + path, import.meta.url);
   }
 
   async fetchOk(path) {
@@ -182,10 +155,10 @@ export class Engine {
     return new Float32Array(buf.getChannelData(0));
   }
 
-  // записи блока: WAIL, YELP, HORN, ровный тон (из него PHASER, HI-LO и MAN) и «Волк»
+  // записи блока: WAIL, YELP, PHASER, HORN, ровный тон (MAN и HI-LO) и «Волк»
   async loadSounds() {
     const meta = await (await this.fetchOk('sounds/meta.json')).json();
-    const names = ['wail', 'yelp', 'phaser', 'horn', 'trill', 'tone']; // всё — записи с видео блока
+    const names = ['wail', 'yelp', 'phaser', 'horn', 'tone'];
     let ok = 0;
     await Promise.all(names.map(async (name) => {
       try {
@@ -214,7 +187,7 @@ export class Engine {
 
   resume() { if (this.ctx) this.unlock(); }
 
-  curve(v) { return v <= 0 ? 0 : v; }
+  curve(v) { return v <= 0 ? 0 : Math.pow(v, 1.6); }
 
   ramp(param, value, time = 0.012) {
     const t = this.ctx.currentTime;
@@ -226,14 +199,6 @@ export class Engine {
   setVolume(v) {
     this.opts.volume = v;
     if (this.ctx) this.ramp(this.volume.gain, this.curve(v), 0.05);
-  }
-
-  // вывод: 'media' — через медиаплеер, как видео (плотнее); 'direct' — напрямую (меньше задержка)
-  setOutput(id) {
-    this.useMedia = id !== 'direct';
-    if (!this.mediaEl) return;
-    if (this.useMedia) this.mediaEl.play().catch(() => {});
-    else this.mediaEl.pause();
   }
 
   // 'rec' — записи блока, 'synth' — генерация по замерам
@@ -259,10 +224,11 @@ export class Engine {
     this.send({
       type: 'state',
       s: {
-        power: s.power, mode: s.mode, tone: s.tone, horn: s.horn, mute: s.mute, hold: !!s.hold,
+        power: s.power, tone: s.tone, horn: s.horn, mute: s.mute,
+        man: s.man === 'wolf' ? 'off' : s.man, manHeld: s.manHeld,
       },
     });
-    const manSounds = !!s.hold;
+    const manSounds = s.manHeld && s.man !== 'off';
     this.ramp(this.radioGate.gain, s.power && s.radio && !s.mute && !s.horn && !manSounds ? 1 : 0, 0.06);
     if (this.micGate) this.ramp(this.micGate.gain, s.mute ? 1 : 0, 0.01);
     if (s.radio && s.power) this.ensureRadio(); else this.stopRadio();
@@ -289,7 +255,7 @@ export class Engine {
     const s = ctx.createBufferSource(); s.buffer = this.clickBuf;
     const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 1.2;
     const g = ctx.createGain(); g.gain.value = 1.2 * strength;
-    s.connect(bp).connect(g).connect(this.out);
+    s.connect(bp).connect(g).connect(ctx.destination);
     s.start(t);
   }
 

@@ -1,4 +1,4 @@
-import { Engine, TONE } from './engine.js?v=26';
+import { Engine, TONE } from './engine.js';
 
 // Положения переключателя — как на пульте Hazard 7007
 const MODES = ['HI-LO', 'YELP', 'WAIL', 'STANDBY', 'PA', 'RADIO'];
@@ -28,21 +28,20 @@ const state = {
   mode: store.get('mode', 3),
   alt: false,
   holds: { man: new Set(), horn: new Set(), ptt: new Set() },
-  volume: store.get('volume2', 0.5),
-  manStyle: store.get('manStyle', 'siren'),   // MAN на STANDBY / RADIO: WAIL или «Волк»
+  volume: store.get('volume', 0.8),
+  manStyle: store.get('manStyle', 'siren'),   // MAN на STANDBY / RADIO: ручная сирена или «Волк»
   source: store.get('source', 'rec'),          // звук: записи блока или синтез
   micDb: store.get('micDb', 18),
   wake: store.get('wake', true),
   haptic: store.get('haptic', true),
   beep: store.get('beep', true),
-  running: false,     // тон сирены включён кнопкой MAN
-  holdSound: false,   // MAN держат — разгон и трель
+  manSiren: store.get('manSiren', 'toggle'),
   radioName: null,
   hz: 0,
   level: 0,
 };
-if (![3, 4].includes(state.mode)) state.mode = 4;
-if (!(state.volume > 0.02)) state.volume = 0.5;
+if (!(state.mode >= 0 && state.mode < MODES.length)) state.mode = 3;
+if (!(state.volume > 0.02)) state.volume = 0.8;
 if (!['siren', 'wolf'].includes(state.manStyle)) state.manStyle = 'siren';
 if (!['rec', 'synth'].includes(state.source)) state.source = 'rec';
 engine.opts.volume = state.volume;
@@ -86,38 +85,30 @@ engine.onState = (st) => {
 };
 
 // ---------------------------------------------------------------- тон
-// Как у блока на видео: ручкой выбрал режим — тишина. HILO / YELP / WAIL:
-//   нажал MAN — пошёл тон режима; ещё нажатие — второй тон (HI-LO → WAIL, YELP → PHASER, WAIL → YELP);
-//   ещё нажатие — тишина. Держишь MAN — разгон и трель, отпустил — спад (или снова идущий тон).
-// STANDBY / PA / RADIO: держишь MAN — разгон и трель, отпустил — спад.
-const HOLD_MS = 300; // дольше — это «держишь», короче — «нажал»
+// тон, который воет сам на HILO / YELP / WAIL; MAN меняет его: HI-LO ⇄ WAIL, YELP ⇄ PHASER, WAIL ⇄ YELP
 function currentTone() {
-  if (!state.power || !state.running || !SIREN_MODES.has(state.mode)) return TONE.OFF;
+  if (!state.power) return TONE.OFF;
   switch (state.mode) {
     case 0: return state.alt ? TONE.WAIL : TONE.HILO;
     case 1: return state.alt ? TONE.PHASER : TONE.YELP;
-    default: return state.alt ? TONE.YELP : TONE.WAIL;
+    case 2: return state.alt ? TONE.YELP : TONE.WAIL;
+    default: return TONE.OFF;
   }
 }
 const TONE_NAME = { [TONE.WAIL]: 'WAIL', [TONE.YELP]: 'YELP', [TONE.HILO]: 'HI-LO', [TONE.PHASER]: 'PHASER' };
+// что делает MAN в текущем режиме
 function manRole() {
-  if (state.mode === 3) return 'wolf';
-  return 'manual';
-}
-function manRoleOld() {
   if (SIREN_MODES.has(state.mode)) return 'tone';
-  if ((state.mode === 3 || state.mode === 5) && state.manStyle === 'wolf') return 'wolf';
-  return 'manual';
+  if (state.mode === 4) return 'pa';
+  return state.manStyle === 'wolf' ? 'wolf' : 'manual';
 }
 
 function sync() {
   const p = state.power, role = manRole();
   engine.set({
     power: p,
-    mode: state.mode,
     tone: currentTone(),
-    hold: p && state.holdSound,
-    man: p && role === 'wolf' ? 'wolf' : 'off',
+    man: !p || role === 'tone' ? 'off' : role,
     manHeld: p && held('man'),
     horn: p && held('horn'),
     mute: p && held('ptt') && engine.micOn,
@@ -170,14 +161,11 @@ knurl($('volKnurl'), 40, 49, 60);
 knurl($('modeKnurl'), 51, 63, 80);
 
 // ---------------------------------------------------------------- переключатель режимов
-// оставлены только два режима: STANDBY (MAN — «Волк») и PA (MAN — ручная сирена)
-const ALLOWED = [3, 4];
 function selectMode(i, user) {
   i = Math.max(0, Math.min(MODES.length - 1, i));
-  if (!ALLOWED.includes(i)) i = i < 3 ? 3 : 4;
   if (i === state.mode) return;
   state.mode = i;
-  state.alt = false; state.running = false; state.holdSound = false;
+  state.alt = false;
   store.set('mode', i);
   if (user) { click(); haptic(); }
   sync();
@@ -251,7 +239,7 @@ function setVolume(v) {
   if (v === state.volume) return;
   if (Math.round(v * 10) !== Math.round(state.volume * 10)) haptic();
   state.volume = v;
-  store.set('volume2', v);
+  store.set('volume', v);
   engine.setVolume(v);
   render();
 }
@@ -261,7 +249,7 @@ async function setPower(on, vol) {
   if (on === state.power) return;
   if (on) {
     state.power = true;           // сразу — чтобы ручка не «дёргалась»
-    if (vol != null) { state.volume = vol; store.set('volume2', vol); engine.setVolume(vol); }
+    if (vol != null) { state.volume = vol; store.set('volume', vol); engine.setVolume(vol); }
     render();
     try { await engine.start(); } catch (err) {
       state.power = false; render();
@@ -274,7 +262,7 @@ async function setPower(on, vol) {
     if (engine.recFailed) flashStatus('записи не загрузились — звучит синтез', true);
   } else {
     state.power = false;
-    state.alt = false; state.running = false; state.holdSound = false;
+    state.alt = false;
     Object.values(state.holds).forEach((s) => s.clear());
     engine.reset();
     click(1); haptic();
@@ -284,7 +272,6 @@ async function setPower(on, vol) {
 }
 
 // ---------------------------------------------------------------- MAN / HORN / PTT
-let manTimer = 0;
 function press(kind, src, down) {
   const set = state.holds[kind];
   const was = set.size > 0;
@@ -294,32 +281,22 @@ function press(kind, src, down) {
   } else set.delete(src);
   const now = set.size > 0;
   if (now === was) return;
-  if (kind === 'man') {
-    if (now) {
-      haptic();
-      if (manRole() === 'wolf') { sync(); return; }
-      if (!SIREN_MODES.has(state.mode)) { state.holdSound = true; sync(); return; }
-      // на сирене: подождём — нажал или держит
-      clearTimeout(manTimer);
-      manTimer = setTimeout(() => { if (held('man')) { state.holdSound = true; sync(); } }, HOLD_MS);
-      sync();
-      return;
-    }
-    clearTimeout(manTimer);
-    // отпустил после удержания — спад до тишины (идущий тон тоже уходит)
-    if (state.holdSound) { state.holdSound = false; state.running = false; state.alt = false; sync(); return; }
-    if (SIREN_MODES.has(state.mode)) {
-      // короткое нажатие: тишина → тон режима → второй тон → тишина
-      if (!state.running) { state.running = true; state.alt = false; }
-      else if (!state.alt) state.alt = true;
-      else { state.running = false; state.alt = false; }
-      flashStatus(state.running ? `MAN → ${TONE_NAME[currentTone()]}` : 'MAN → тишина');
-    }
+  // MAN на HILO / YELP / WAIL: «переключает» — тон меняется и остаётся; «пока держишь» — отпустил, вернулся
+  if (kind === 'man' && SIREN_MODES.has(state.mode) && state.manSiren === 'hold') {
+    if (now) haptic();
+    state.alt = now;
     sync();
+    if (now) flashStatus(`MAN → ${TONE_NAME[currentTone()]}, пока держишь`);
     return;
   }
   if (now) {
     haptic();
+    if (kind === 'man' && SIREN_MODES.has(state.mode)) {
+      state.alt = !state.alt;
+      sync();
+      flashStatus(state.alt ? `MAN → ${TONE_NAME[currentTone()]} · ещё раз — обратно` : `снова ${TONE_NAME[currentTone()]}`);
+      return;
+    }
     if (kind === 'ptt' && !engine.micOn) { set.clear(); startMic(true); render(); return; }
   }
   sync();
@@ -361,7 +338,7 @@ volInput.addEventListener('input', () => {
 function stopAll() {
   if (!state.power) return;
   Object.values(state.holds).forEach((s) => s.clear());
-  state.alt = false; state.running = false; state.holdSound = false;
+  state.alt = false;
   state.mode = 3;
   store.set('mode', 3);
   engine.reset();
@@ -369,7 +346,7 @@ function stopAll() {
   sync();
   flashStatus('стоп — STANDBY');
 }
-function releaseAll() { Object.values(state.holds).forEach((s) => s.clear()); state.holdSound = false; clearTimeout(manTimer); sync(); }
+function releaseAll() { Object.values(state.holds).forEach((s) => s.clear()); sync(); }
 
 // ---------------------------------------------------------------- клавиатура
 const KEY_HOLD = { KeyX: 'man', KeyC: 'horn', KeyV: 'ptt' };
@@ -401,9 +378,10 @@ document.addEventListener('visibilitychange', () => {
 // ---------------------------------------------------------------- отрисовка
 const volRot = $('volRot'), modeRot = $('modeRot');
 const MAN_CAP = {
-  tone: () => !state.running ? `нажми — ${TONE_NAME[[TONE.HILO, TONE.YELP, TONE.WAIL][state.mode]]}` : state.alt ? 'нажми — тишина' : `нажми — ${TONE_NAME[altTone()]}`,
-  manual: () => 'держи — разгон и трель',
-  wolf: () => 'нажми — вой волка',
+  tone: () => `сменить на ${TONE_NAME[altTone()]}`,
+  pa: () => 'держи — разгон и трель',
+  manual: () => 'ручная сирена — держи',
+  wolf: () => '«Волк»',
 };
 // тон, на который переключит MAN
 function altTone() {
@@ -442,9 +420,10 @@ function render() {
     sub = MODES[state.mode];
     if (ptt && engine.micOn) { mode = 'PA · ЭФИР'; sub = 'говори — сирена заглушена'; }
     else if (horn) { mode = 'HORN'; sub = 'ревун'; }
-    else if (state.holdSound) { mode = 'MAN'; sub = 'разгон и трель — отпусти, будет спад'; }
+    else if (SIREN_MODES.has(state.mode)) { mode = TONE_NAME[tone]; sub = state.alt ? `MAN · вместо ${TONE_NAME[altTone()]}` : 'воет сама'; }
+    else if (man && role === 'pa') { mode = 'MAN'; sub = 'разгон и трель'; }
     else if (man && role === 'wolf') { mode = 'ВОЛК'; sub = MODES[state.mode]; }
-    else if (SIREN_MODES.has(state.mode)) { mode = state.running ? TONE_NAME[tone] : MODES[state.mode]; sub = state.running ? 'MAN — сменить / выключить' : 'готов — нажми MAN'; }
+    else if (man) { mode = 'MAN'; sub = 'ручная сирена'; }
     else if (state.mode === 5) { mode = 'RADIO'; sub = state.radioName ? '♪ ' + state.radioName : 'файл не выбран — ⚙'; }
     else { mode = MODES[state.mode]; sub = state.mode === 4 ? 'громкая связь — PTT' : 'тишина'; }
   }
@@ -544,14 +523,20 @@ function segRow(title, opts, value, onPick) {
   row.appendChild(seg);
   variantsBox.appendChild(row);
 }
-{
-  const out = store.get('output', 'media');
-  engine.useMedia = out !== 'direct';
-  segRow('Вывод звука', [{ id: 'media', name: 'Как видео' }, { id: 'direct', name: 'Напрямую' }], out, (v) => {
-    store.set('output', v.id); engine.setOutput(v.id);
-    flashStatus(v.id === 'media' ? 'звук как у видео — плотнее' : 'звук напрямую — без задержки');
-  });
-}
+if (!['toggle', 'hold'].includes(state.manSiren)) state.manSiren = 'toggle';
+segRow('Звук', [{ id: 'rec', name: 'Запись с блока' }, { id: 'synth', name: 'Синтез' }], state.source, (v) => {
+  state.source = v.id; store.set('source', v.id); engine.setSource(v.id);
+  flashStatus(v.id === 'rec' ? 'звук — записи с видео блока' : 'звук — синтез по замерам');
+});
+segRow('MAN на HILO / YELP / WAIL', [{ id: 'toggle', name: 'Переключает' }, { id: 'hold', name: 'Пока держишь' }], state.manSiren, (v) => {
+  state.manSiren = v.id; store.set('manSiren', v.id);
+  state.alt = false; sync();
+  flashStatus(v.id === 'hold' ? 'MAN меняет тон, пока держишь' : 'MAN переключает тон');
+});
+segRow('MAN на STANDBY и RADIO', [{ id: 'siren', name: 'Ручная сирена' }, { id: 'wolf', name: '«Волк»' }], state.manStyle, (v) => {
+  state.manStyle = v.id; store.set('manStyle', v.id); sync();
+  flashStatus(v.id === 'wolf' ? 'MAN на STANDBY — «Волк»' : 'MAN на STANDBY — ручная сирена');
+});
 
 const optMic = $('optMic');
 function renderMic() {
@@ -589,7 +574,51 @@ for (const [id, key] of [['optWake', 'wake'], ['optHaptic', 'haptic'], ['optBeep
   });
 }
 
-// RADIO убран (остались только PA и STANDBY)
+// RADIO: файл хранится в IndexedDB и переживает перезапуск
+const DB = {
+  open() {
+    return new Promise((res, rej) => {
+      const r = indexedDB.open('hazard7007', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('files');
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+  },
+  async put(k, v) { const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('files', 'readwrite'); t.objectStore('files').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); },
+  async get(k) { const db = await this.open(); return new Promise((res, rej) => { const q = db.transaction('files').objectStore('files').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); },
+  async del(k) { const db = await this.open(); return new Promise((res) => { const t = db.transaction('files', 'readwrite'); t.objectStore('files').delete(k); t.oncomplete = res; t.onerror = res; }); },
+};
+
+let pendingRadio = null;
+const radioInfo = (t) => { $('radioInfo').textContent = t; };
+async function useRadio(name, data) {
+  if (!engine.ready) { pendingRadio = { name, data }; state.radioName = name; radioInfo(`«${name}» — загрузится при включении`); render(); return; }
+  try {
+    const dur = await engine.loadRadio(data);
+    state.radioName = name;
+    radioInfo(`«${name}» · ${Math.floor(dur / 60)}:${String(Math.round(dur % 60)).padStart(2, '0')} · играет на RADIO по кругу`);
+  } catch {
+    state.radioName = null;
+    radioInfo('не читается — попробуй MP3, M4A или WAV');
+  }
+  render();
+}
+engine.onReady = () => { if (pendingRadio) { const p = pendingRadio; pendingRadio = null; useRadio(p.name, p.data); } };
+$('radioFile').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  if (f.size > 40 * 1024 * 1024) { radioInfo('больше 40 МБ — выбери покороче'); return; }
+  const data = await f.arrayBuffer();
+  DB.put('radio', { name: f.name, data }).catch(() => {});
+  useRadio(f.name, data);
+});
+$('btnRadioClear').addEventListener('click', () => {
+  engine.clearRadio(); state.radioName = null; pendingRadio = null;
+  DB.del('radio').catch(() => {});
+  radioInfo('не выбран');
+  sync();
+});
+DB.get('radio').then((r) => { if (r && r.data) useRadio(r.name, r.data); }).catch(() => {});
 
 // ---------------------------------------------------------------- офлайн
 async function setupOffline() {
