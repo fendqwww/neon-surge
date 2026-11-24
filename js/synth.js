@@ -10,7 +10,9 @@
 
   const T = { OFF: 0, WAIL: 1, YELP: 2, HILO: 3, PHASER: 4 };
   // голоса
-  const V = { OFF: 0, WAIL: 1, YELP: 2, PHASER: 3, HILO: 4, HORN: 5, SPIN: 6, FALL: 7 };
+  const V = { OFF: 0, WAIL: 1, YELP: 2, PHASER: 3, HILO: 4, HORN: 5, SPIN: 6, FALL: 7, DECAY: 8 };
+  // спад до тишины (как мотор на видео): τ ≈ 0.8 с, ниже ~280 Гц глохнет
+  const DECAY = { tau: 0.8, cut: 280, fallEnd: 870 };
   const TONE_V = { 1: V.WAIL, 2: V.YELP, 3: V.HILO, 4: V.PHASER };
   const NAME = { 1: 'wail', 2: 'yelp', 3: 'phaser', 5: 'horn', 6: 'spin', 7: 'fall' };
   const HILO = { a: 1100, b: 670, half: 0.5 };       // HI-LO из ровного тона блока
@@ -27,8 +29,9 @@
       this.sr = sr;
       this.s = { power: false, mode: 3, tone: 0, hold: false, horn: false, mute: false };
       this.rec = {};
-      this.gain = new Float64Array(8);
-      this.pos = new Float64Array(8);
+      this.gain = new Float64Array(9);
+      this.pos = new Float64Array(9);
+      this.decaying = false; this.decayF = 0; this.toneWas = 0;
       this.hiloT = 0;
       this.holdWas = false; this.hornWas = false; this.falling = false;
       this.wolf = null; this.wolfPos = -1; this.wolfGain = 1;
@@ -62,33 +65,47 @@
       }
       if (s.tone) return TONE_V[s.tone];
       if (this.falling) return V.FALL;
+      if (this.decaying) return V.DECAY;
       return V.OFF;
     }
 
     render(out) {
       const n = out.length, sr = this.sr, s = this.s, R = this.rec;
-      if (s.hold && !this.holdWas) { this.pos[V.SPIN] = 0; this.falling = false; }
+      if (s.hold && !this.holdWas) { this.pos[V.SPIN] = 0; this.falling = false; this.decaying = false; }
+      // выключили тон (кнопкой или сменой режима) — плавный спад с той высоты, где был
+      if (this.toneWas && !s.tone && !s.hold && s.power && this.f > DECAY.cut) { this.decayF = this.f; this.decaying = true; this.falling = false; }
+      if (s.tone) this.decaying = false;
+      this.toneWas = s.tone;
       if (!s.hold && this.holdWas && !s.tone) { this.pos[V.FALL] = 0; this.falling = true; }
       this.holdWas = !!s.hold;
       if (s.horn && !this.hornWas) this.pos[V.HORN] = 0;
       this.hornWas = !!s.horn;
-      if (!s.power) this.falling = false;
+      if (!s.power) { this.falling = false; this.decaying = false; }
+      const dk = Math.exp(-1 / (DECAY.tau * sr));
       const tone = R.tone;
       let peak = 0;
 
       for (let i = 0; i < n; i++) {
         const tgt = this.target();
         let y = 0;
-        for (let v = 1; v <= 7; v++) {
+        for (let v = 1; v <= 8; v++) {
           const g = this.gain[v], want = v === tgt ? 1 : 0;
           if (g !== want) this.gain[v] = want > g ? Math.min(1, g + this.fade) : Math.max(0, g - this.fade);
           if (this.gain[v] <= 0) {
             // затихший голос в следующий раз начнётся с начала записи
-            if (v !== V.SPIN && v !== V.FALL) this.pos[v] = v === V.HORN ? this.pos[v] : 0;
+            if (v !== V.SPIN && v !== V.FALL && v !== V.HORN) this.pos[v] = 0;
             continue;
           }
           let x = 0;
-          if (v === V.HILO) {
+          if (v === V.DECAY) {
+            if (tone) {
+              const amp = Math.max(0, Math.min(1, (this.decayF - DECAY.cut) / 150));
+              x = read(tone.pcm, this.pos[v]) * tone.k * amp;
+              this.pos[v] += this.decayF / tone.hz; while (this.pos[v] >= tone.pcm.length) this.pos[v] -= tone.pcm.length;
+            }
+            this.decayF *= dk;
+            if (this.decayF < DECAY.cut) this.decaying = false;
+          } else if (v === V.HILO) {
             if (tone) {
               this.hiloT += 1 / sr;
               const f = (this.hiloT % (2 * HILO.half)) < HILO.half ? HILO.a : HILO.b;
@@ -103,7 +120,8 @@
               if (p < r.pcm.length) x = read(r.pcm, p) * r.k;
               this.pos[v] = p + 1;
               if (v !== V.SPIN && v !== V.FALL && this.pos[v] >= r.pcm.length) this.pos[v] = r.ls + (this.pos[v] - r.pcm.length);
-              if (v === V.FALL && this.pos[v] >= r.pcm.length) this.falling = false;
+              // запись спада кончилась (~800 Гц) — дальше скатываемся до тишины тем же тоном блока
+              if (v === V.FALL && this.falling && this.pos[v] >= r.pcm.length - 0.012 * sr) { this.falling = false; this.decaying = true; this.decayF = DECAY.fallEnd; }
               if (v === tgt && r.track) { const k = Math.min(r.track.length - 1, (p / r.step) | 0); this.f = r.track[k]; }
             }
           }

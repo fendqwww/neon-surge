@@ -29,7 +29,7 @@ CUTS = {
 # одиночные куски (без петли): что блок делает при удержании MAN (видео 4, 7.3–8.8 с)
 SHOTS = {
     'spin': ('v4', 7.29, 7.58),   # нажал MAN — разгон 630 → 1400 Гц
-    'fall': ('v4', 8.12, 8.82),   # отпустил — спад 1460 → 800 Гц
+    'fall': ('v4', 8.12, 8.73),   # отпустил — спад 1460 → 810 Гц (в 8.75 на видео уже жмут HORN)
 }
 
 
@@ -189,7 +189,7 @@ def main():
         x = vids[v]
         y = band(x[int(t0 * SR) - 2000:int(t1 * SR)], 150, 9000)[2000:]
         f_in = np.linspace(0, 1, int(0.004 * SR)); y[:len(f_in)] *= f_in
-        f_out = np.linspace(1, 0, int((0.15 if name == 'fall' else 0.01) * SR)); y[-len(f_out):] *= f_out
+        f_out = np.linspace(1, 0, int(0.01 * SR)); y[-len(f_out):] *= f_out
         y = level(y)
         save(os.path.join(OUT, name + '.wav'), y)
         meta[name] = {'oneShot': True, 'dur': round(len(y) / SR, 5), 'from': f'{v} {t0:.2f}–{t1:.2f} с'}

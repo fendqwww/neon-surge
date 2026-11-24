@@ -315,8 +315,8 @@
  },
  "fall": {
   "oneShot": true,
-  "dur": 0.70002,
-  "from": "v4 8.12–8.82 с"
+  "dur": 0.61002,
+  "from": "v4 8.12–8.73 с"
  },
  "tone": {
   "loopStart": 0,

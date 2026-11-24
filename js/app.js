@@ -299,7 +299,8 @@ function press(kind, src, down) {
       return;
     }
     clearTimeout(manTimer);
-    if (state.holdSound) { state.holdSound = false; sync(); return; }
+    // отпустил после удержания — спад до тишины (идущий тон тоже уходит)
+    if (state.holdSound) { state.holdSound = false; state.running = false; state.alt = false; sync(); return; }
     if (SIREN_MODES.has(state.mode)) {
       // короткое нажатие: тишина → тон режима → второй тон → тишина
       if (!state.running) { state.running = true; state.alt = false; }
