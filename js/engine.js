@@ -90,16 +90,32 @@ export class Engine {
 
   buildGraph() {
     const ctx = this.ctx;
+    // «Рупор»: всё, что играет пульт, проходит как через усилитель 100 Вт и динамик —
+    // перегруз даёт гармоники (звук плотный, а не «пищалка»), середина поднята,
+    // компрессор держит громкость на максимуме, мягкий клиппер не даёт хрипеть телефону.
     this.master = ctx.createGain();
+    this.drive = ctx.createGain(); this.drive.gain.value = 2.6;
+    const sat = ctx.createWaveShaper(); sat.curve = this.shaper(1.8); sat.oversample = '4x';
+    const body = ctx.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 650; body.Q.value = 0.8; body.gain.value = 5;
+    const lowCut = ctx.createBiquadFilter(); lowCut.type = 'highpass'; lowCut.frequency.value = 260; lowCut.Q.value = 0.7;
+    const air = ctx.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 4500; air.gain.value = -6;
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -22; comp.knee.value = 6; comp.ratio.value = 8;
+    comp.attack.value = 0.003; comp.release.value = 0.15;
+    const makeup = ctx.createGain(); makeup.gain.value = 2.4;
+    this.post = ctx.createGain(); // сюда же идёт микрофон (у него своя обработка)
+    this.master.connect(this.drive).connect(sat).connect(lowCut).connect(body).connect(air).connect(comp).connect(makeup).connect(this.post);
     const limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -3; limiter.knee.value = 1; limiter.ratio.value = 20;
-    limiter.attack.value = 0.002; limiter.release.value = 0.1;
+    limiter.threshold.value = -2; limiter.knee.value = 0; limiter.ratio.value = 20;
+    limiter.attack.value = 0.001; limiter.release.value = 0.08;
     this.volume = ctx.createGain();
     this.volume.gain.value = this.curve(this.opts.volume);
+    const clip = ctx.createWaveShaper(); clip.curve = this.shaper(1.2); clip.oversample = '2x';
     this.analyser = ctx.createAnalyser();
     this.analyser.fftSize = 4096;
     this.analyser.smoothingTimeConstant = 0.3;
-    this.master.connect(limiter).connect(this.volume).connect(this.analyser).connect(ctx.destination);
+    this.post.connect(limiter).connect(this.volume).connect(clip).connect(this.analyser).connect(ctx.destination);
+
     this.sirenGate = ctx.createGain();
     this.sirenGate.connect(this.master);
     this.radioGate = ctx.createGain(); this.radioGate.gain.value = 0;
@@ -135,7 +151,7 @@ export class Engine {
 
   resume() { if (this.ctx) this.unlock(); }
 
-  curve(v) { return v <= 0 ? 0 : Math.pow(v, 1.6) * 1.2; }
+  curve(v) { return v <= 0 ? 0 : Math.pow(v, 1.25) * 1.5; }
 
   ramp(param, value, time = 0.012) {
     const t = this.ctx.currentTime;
@@ -398,7 +414,7 @@ export class Engine {
     comp.threshold.value = -18; comp.knee.value = 6; comp.ratio.value = 12; comp.attack.value = 0.003; comp.release.value = 0.15;
     this.micGate = ctx.createGain(); this.micGate.gain.value = this.state.ptt ? 1 : 0;
     const out = ctx.createGain(); out.gain.value = 1.4;
-    src.connect(hp).connect(hp2).connect(pres).connect(lp).connect(this.micGain).connect(sat).connect(comp).connect(this.micGate).connect(out).connect(this.master);
+    src.connect(hp).connect(hp2).connect(pres).connect(lp).connect(this.micGain).connect(sat).connect(comp).connect(this.micGate).connect(out).connect(this.post);
     this.micNodes = [src, out];
     this.micAnalyser = ctx.createAnalyser(); this.micAnalyser.fftSize = 512;
     src.connect(this.micAnalyser);
