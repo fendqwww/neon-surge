@@ -26,6 +26,11 @@ CUTS = {
     'phaser': ('v4', 7.62, 8.10, 0.025),     # ~10 циклов 720 ↔ 1745 Гц
     'horn':   ('v3', 6.20, 6.62, 0.030),     # самый чистый HORN, с началом нажатия
 }
+# одиночные куски (без петли): что блок делает при удержании MAN (видео 4, 7.3–8.8 с)
+SHOTS = {
+    'spin': ('v4', 7.29, 7.58),   # нажал MAN — разгон 630 → 1400 Гц
+    'fall': ('v4', 8.12, 8.82),   # отпустил — спад 1460 → 800 Гц
+}
 
 
 def load(p):
@@ -180,6 +185,15 @@ def main():
             meta[name]['track'] = track(body)
             meta[name]['trackStep'] = 0.02
         print(f'{name:7s} {len(body) / SR:5.2f} с  шов {c:.3f}  {meta[name]["from"]}')
+    for name, (v, t0, t1) in SHOTS.items():
+        x = vids[v]
+        y = band(x[int(t0 * SR) - 2000:int(t1 * SR)], 150, 9000)[2000:]
+        f_in = np.linspace(0, 1, int(0.004 * SR)); y[:len(f_in)] *= f_in
+        f_out = np.linspace(1, 0, int((0.15 if name == 'fall' else 0.01) * SR)); y[-len(f_out):] *= f_out
+        y = level(y)
+        save(os.path.join(OUT, name + '.wav'), y)
+        meta[name] = {'oneShot': True, 'dur': round(len(y) / SR, 5), 'from': f'{v} {t0:.2f}–{t1:.2f} с'}
+        print(f'{name:7s} {len(y) / SR:5.2f} с  {meta[name]["from"]}')
     if tone_src:
         x = load(tone_src)
         y = level(band(x, 150, 9000))

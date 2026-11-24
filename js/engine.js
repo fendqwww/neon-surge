@@ -162,7 +162,7 @@ export class Engine {
   // записи блока: WAIL, YELP, HORN, ровный тон (из него PHASER, HI-LO и MAN) и «Волк»
   async loadSounds() {
     const meta = await (await this.fetchOk('sounds/meta.json')).json();
-    const names = ['horn', 'tone']; // тоны сирены генерируются на лету, из записей — HORN и ровный тон для PA
+    const names = ['wail', 'yelp', 'phaser', 'horn', 'spin', 'fall', 'tone']; // всё — записи с видео блока
     let ok = 0;
     await Promise.all(names.map(async (name) => {
       try {
@@ -228,11 +228,10 @@ export class Engine {
     this.send({
       type: 'state',
       s: {
-        power: s.power, mode: s.mode, tone: s.tone, horn: s.horn, mute: s.mute,
-        man: s.man === 'wolf' ? 'off' : s.man, manHeld: s.manHeld,
+        power: s.power, mode: s.mode, tone: s.tone, horn: s.horn, mute: s.mute, hold: !!s.hold,
       },
     });
-    const manSounds = s.manHeld && s.man !== 'off';
+    const manSounds = !!s.hold;
     this.ramp(this.radioGate.gain, s.power && s.radio && !s.mute && !s.horn && !manSounds ? 1 : 0, 0.06);
     if (this.micGate) this.ramp(this.micGate.gain, s.mute ? 1 : 0, 0.01);
     if (s.radio && s.power) this.ensureRadio(); else this.stopRadio();
