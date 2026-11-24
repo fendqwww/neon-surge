@@ -52,27 +52,44 @@ export class Engine {
     this.wolfV = null;
   }
 
-  // Можно звать на любой жест — контекст создаётся один раз.
+  // Вызывать СИНХРОННО внутри жеста (touchend / click / keydown) — иначе iPhone не даст звук.
+  unlock() {
+    try {
+      if (!this.ctx) {
+        setSession('playback');
+        const AC = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AC({ latencyHint: 'interactive' });
+        this.buildGraph();
+        this.ctx.onstatechange = () => { if (this.onState) this.onState(this.ctx.state); };
+      }
+      const ctx = this.ctx;
+      if (ctx.state !== 'running') ctx.resume().catch(() => {});
+      // короткий тихий буфер прямо в жесте — «будит» вывод на iOS
+      const b = ctx.createBuffer(1, 1, ctx.sampleRate);
+      const s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start(0);
+      // тихий медиа-трек: звук идёт и при бесшумном режиме
+      if (!this.keepAlive) {
+        this.keepAlive = new Audio(silentWavUrl());
+        this.keepAlive.loop = true;
+        this.keepAlive.setAttribute('playsinline', '');
+        this.keepAlive.volume = 0.01;
+      }
+      if (this.keepAlive.paused) this.keepAlive.play().catch(() => {});
+    } catch { /* ignore */ }
+    return this.running;
+  }
+
+  get running() { return !!this.ctx && this.ctx.state === 'running'; }
+
+  // Можно звать на любой жест — записи грузятся один раз.
   start() {
-    if (!this.startPromise) this.startPromise = this._start().catch((e) => { this.startPromise = null; this.ctx = null; throw e; });
-    else this.resume();
+    this.unlock();
+    if (!this.startPromise) this.startPromise = this._start().catch((e) => { this.startPromise = null; throw e; });
     return this.startPromise;
   }
 
-  async _start() {
-    setSession('playback');
-    try {
-      this.keepAlive = new Audio(silentWavUrl());
-      this.keepAlive.loop = true;
-      this.keepAlive.setAttribute('playsinline', '');
-      this.keepAlive.play().catch(() => {});
-    } catch { /* ignore */ }
-
-    const AC = window.AudioContext || window.webkitAudioContext;
-    const ctx = new AC({ latencyHint: 'interactive' });
-    this.ctx = ctx;
-    ctx.resume().catch(() => {});
-
+  buildGraph() {
+    const ctx = this.ctx;
     this.master = ctx.createGain();
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -3; limiter.knee.value = 1; limiter.ratio.value = 20;
@@ -83,19 +100,32 @@ export class Engine {
     this.analyser.fftSize = 4096;
     this.analyser.smoothingTimeConstant = 0.3;
     this.master.connect(limiter).connect(this.volume).connect(this.analyser).connect(ctx.destination);
-
     this.sirenGate = ctx.createGain();
     this.sirenGate.connect(this.master);
     this.radioGate = ctx.createGain(); this.radioGate.gain.value = 0;
     this.radioGate.connect(this.master);
+  }
 
-    // загрузка записей
+  async _start() {
+    const ctx = this.ctx;
     const base = new URL('../sounds/', import.meta.url);
-    this.meta = await (await fetch(new URL('meta.json', base))).json();
+    const get = async (u) => {
+      let last;
+      for (let i = 0; i < 3; i++) {
+        try { const r = await fetch(u, { cache: i ? 'reload' : 'default' }); if (r.ok) return r; last = new Error('HTTP ' + r.status); }
+        catch (e) { last = e; }
+      }
+      throw last;
+    };
+    this.meta = await (await get(new URL('meta.json', base))).json();
+    const bad = [];
     await Promise.all(FILES.map(async (n) => {
-      const ab = await (await fetch(new URL(n + '.wav', base))).arrayBuffer();
-      this.buf[n] = await new Promise((res, rej) => ctx.decodeAudioData(ab, res, rej));
+      try {
+        const ab = await (await get(new URL(n + '.wav', base))).arrayBuffer();
+        this.buf[n] = await new Promise((res, rej) => ctx.decodeAudioData(ab, res, rej));
+      } catch { bad.push(n); }
     }));
+    if (bad.length === FILES.length) throw new Error('записи не скачались — проверь интернет');
 
     this.ready = true;
     this.apply();
@@ -103,11 +133,7 @@ export class Engine {
     if (this.onReady) this.onReady();
   }
 
-  async resume() {
-    if (!this.ctx) return;
-    if (this.ctx.state !== 'running') { try { await this.ctx.resume(); } catch { /* ignore */ } }
-    if (this.keepAlive && this.keepAlive.paused) this.keepAlive.play().catch(() => {});
-  }
+  resume() { if (this.ctx) this.unlock(); }
 
   curve(v) { return v <= 0 ? 0 : Math.pow(v, 1.6) * 1.2; }
 
@@ -133,7 +159,9 @@ export class Engine {
 
   // ---------- воспроизведение петель
   voice(name, { offset = 0, rate = 1, gain = 1, fade = 0.02, dest } = {}) {
-    const ctx = this.ctx, m = this.meta[name], b = this.buf[name];
+    const ctx = this.ctx;
+    const m = this.meta[name] || { loopStart: 0, loopEnd: 0.1, rms: 1 };
+    const b = this.buf[name] || ctx.createBuffer(1, 4410, ctx.sampleRate); // нет файла — тишина вместо падения
     const s = ctx.createBufferSource();
     s.buffer = b; s.loop = true;
     s.loopStart = m.loopStart; s.loopEnd = Math.min(m.loopEnd, b.duration);

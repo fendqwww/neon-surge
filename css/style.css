@@ -210,3 +210,24 @@ kbd { font-family: ui-monospace, Menlo, monospace; font-size: 11px; padding: 1px
   .ptt span { align-items: center; text-align: center; }
   .status { grid-column: 1 / -1; }
 }
+
+/* ---------- экран включения (нужен для звука на iPhone) ---------- */
+.boot {
+  position: fixed; inset: 0; z-index: 50;
+  display: grid; place-items: center;
+  padding: 24px calc(env(safe-area-inset-right) + 20px) 24px calc(env(safe-area-inset-left) + 20px);
+  background: rgba(6,7,8,.94);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+}
+.boot[hidden] { display: none; }
+.boot-in { width: min(360px, 100%); text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.boot-in img { border-radius: 18px; box-shadow: 0 6px 20px rgba(0,0,0,.6); }
+.boot-in h1 { margin: 4px 0 0; font-size: 24px; letter-spacing: .14em; color: var(--gold); }
+.boot-in p { margin: 0; font-size: 15px; line-height: 1.45; color: #c3c6cc; }
+.boot-btn {
+  margin-top: 8px; width: 100%; min-height: 64px; border: 0; border-radius: 18px; cursor: pointer;
+  background: var(--gold); color: #111; font-size: 20px; font-weight: 800; letter-spacing: .16em;
+  box-shadow: 0 6px 0 #7a6526, 0 12px 24px rgba(0,0,0,.5);
+}
+.boot-btn:active { transform: translateY(4px); box-shadow: 0 2px 0 #7a6526; }
+.boot-tips { margin: 6px 0 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.6; color: var(--dim); }

@@ -47,10 +47,38 @@ engine.opts.micDb = state.micDb;
 
 const held = (k) => state.holds[k].size > 0;
 
-// Звук на iPhone можно запустить только из жеста — создаём контекст на первом касании
-for (const ev of ['pointerdown', 'touchend', 'keydown']) {
-  window.addEventListener(ev, () => { engine.start().catch(() => {}); }, { capture: true, passive: true });
+// Звук на iPhone можно запустить только из жеста. На экране «Домой» iOS засчитывает
+// жестом только touchend / click, поэтому будим звук на каждом из них.
+for (const ev of ['touchend', 'click', 'keydown', 'pointerup']) {
+  window.addEventListener(ev, () => { engine.unlock(); }, { capture: true, passive: true });
 }
+
+// экран включения: одна большая кнопка — звук и питание
+const boot = $('boot');
+function showBoot(text) {
+  if (text) $('bootText').textContent = text;
+  releaseAll();
+  boot.hidden = false;
+}
+$('bootBtn').addEventListener('click', async () => {
+  engine.unlock();
+  $('bootText').textContent = 'Загружаю звуки…';
+  try { await engine.start(); } catch (err) {
+    $('bootText').textContent = 'Не получилось: ' + err.message + '. Нажми ещё раз.';
+    return;
+  }
+  boot.hidden = true;
+  if (!state.power) setPower(true);
+  else sync();
+});
+// iOS глушит звук после сворачивания / звонка — просим один тап, чтобы вернуть
+engine.onState = (st) => {
+  if (st !== 'running' && !document.hidden && boot.hidden) {
+    setTimeout(() => {
+      if (!engine.running && !document.hidden && boot.hidden) showBoot('Звук приостановлен системой. Нажми, чтобы вернуть.');
+    }, 400);
+  }
+};
 
 // ---------------------------------------------------------------- тон
 function currentTone() {
@@ -128,6 +156,7 @@ function selectMode(i, user) {
   store.set('mode', i);
   if (user) { click(); haptic(); }
   sync();
+  if (state.power) flashStatus(MODE_HINT[i]);
 }
 
 const modeKnob = $('modeKnob');
@@ -237,7 +266,7 @@ function press(kind, src, down) {
   const set = state.holds[kind];
   const was = set.size > 0;
   if (down) {
-    if (!state.power) { flashStatus('Сначала поверни OFF/VOL', true); return; }
+    if (!state.power) { flashStatus('Пульт выключен — поверни OFF/VOL вправо', true); return; }
     set.add(src);
   } else set.delete(src);
   const now = set.size > 0;
@@ -297,7 +326,12 @@ window.addEventListener('keyup', (e) => { const k = KEY_HOLD[e.code]; if (k) pre
 window.addEventListener('blur', releaseAll);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) releaseAll();
-  else { engine.resume(); if (state.power) wakeLock(true); }
+  else {
+    if (state.power) wakeLock(true);
+    setTimeout(() => {
+      if (engine.startPromise && !engine.running && boot.hidden) showBoot('Звук приостановлен системой. Нажми, чтобы вернуть.');
+    }, 500);
+  }
 });
 
 // ---------------------------------------------------------------- отрисовка
@@ -345,7 +379,15 @@ requestAnimationFrame(frame);
 
 // ---------------------------------------------------------------- статус, отклик
 let statusTimer = 0;
-const IDLE_HINT = () => state.power ? 'HILO / YELP / WAIL воют сами · держи MAN — свой звук в каждом положении · HORN — ревун' : 'Поверни OFF/VOL, чтобы включить пульт.';
+const MODE_HINT = [
+  'HI-LO воет сама · держи MAN — свой звук · HORN — ревун',
+  'YELP воет сама · держи MAN — свой звук · HORN — ревун',
+  'WAIL воет сама · держи MAN — свой звук · HORN — ревун',
+  'STANDBY — тишина · держи MAN — ручная сирена · HORN — ревун',
+  'PA — держи MAN: разгон и трель · PTT — говорить в рупор',
+  'RADIO — твой файл (⚙) · MAN — ручная сирена',
+];
+const IDLE_HINT = () => state.power ? MODE_HINT[state.mode] : 'Поверни OFF/VOL вправо — пульт включится.';
 function flashStatus(text, warn = false) {
   const s = $('status');
   s.textContent = text;
