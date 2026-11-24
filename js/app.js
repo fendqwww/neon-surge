@@ -622,6 +622,7 @@ DB.get('radio').then((r) => { if (r && r.data) useRadio(r.name, r.data); }).catc
 // ---------------------------------------------------------------- офлайн
 async function setupOffline() {
   const info = $('offlineInfo');
+  if (window.HZ_SYNTH_URL) { info.textContent = 'Версия одним файлом: нужен интернет при открытии'; return; }
   if (!('serviceWorker' in navigator)) { info.textContent = 'Офлайн-режим не поддерживается этим браузером'; return; }
   try {
     const reg = await navigator.serviceWorker.register('sw.js');

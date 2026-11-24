@@ -89,7 +89,8 @@ export class Engine {
 
   async _start() {
     const ctx = this.ctx;
-    const url = new URL('synth.js', import.meta.url);
+    // HZ_SYNTH_URL — для сборки одним файлом (tools/single.py)
+    const url = window.HZ_SYNTH_URL || new URL('synth.js', import.meta.url);
     let node = null;
     if (ctx.audioWorklet && window.AudioWorkletNode) {
       try {
@@ -128,7 +129,7 @@ export class Engine {
   async loadWolf() {
     for (let i = 0; i < 3; i++) {
       try {
-        const r = await fetch(new URL('../sounds/wolf.wav', import.meta.url), { cache: i ? 'reload' : 'default' });
+        const r = await fetch(window.HZ_WOLF_URL || new URL('../sounds/wolf.wav', import.meta.url), { cache: i ? 'reload' : 'default' });
         if (!r.ok) continue;
         const ab = await r.arrayBuffer();
         const buf = await new Promise((res, rej) => this.ctx.decodeAudioData(ab, res, rej));

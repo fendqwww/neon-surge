@@ -8,3 +8,4 @@ Thumbs.db
 .env*
 .surge/
 CNAME
+dist/
