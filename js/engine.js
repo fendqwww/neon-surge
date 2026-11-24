@@ -118,12 +118,18 @@ export class Engine {
     }
     node.connect(this.master);
     this.node = node;
-    this.send({ type: 'source', id: this.opts.source });
+    // пульт включается только когда записи блока уже загружены — иначе первые секунды
+    // звучал бы запасной синтез (писк), а потом звук «перескакивал» на записи
+    let ok = false;
+    try {
+      ok = await Promise.race([this.loadSounds(), new Promise((res) => setTimeout(() => res(false), 15000))]);
+    } catch { ok = false; }
+    this.recFailed = !ok;
+    // записи не загрузились совсем — тогда, и только тогда, синтез по тем же замерам
+    this.send({ type: 'source', id: ok ? this.opts.source : 'synth' });
     this.ready = true;
     this.push();
     if (this.onReady) this.onReady();
-    // записи грузятся сразу после включения; пока грузятся (доли секунды) — звучит синтез по тем же замерам
-    this.soundsPromise = this.loadSounds().catch(() => false);
   }
 
   // адрес файла: обычный сайт — рядом с js/, сборка одним файлом — из window.HZ_FILES
@@ -162,11 +168,11 @@ export class Engine {
         ok++;
       } catch { /* без этой записи — синтез */ }
     }));
-    try {
-      const pcm = await this.decode('sounds/wolf.wav');
+    // «Волк» нужен не сразу — догружается в фоне
+    this.decode('sounds/wolf.wav').then((pcm) => {
       this.send({ type: 'wolfData', pcm }, [pcm.buffer]);
       this.wolfReady = true;
-    } catch { /* без «Волка» */ }
+    }).catch(() => { /* без «Волка» */ });
     this.recReady = ok === names.length;
     return this.recReady;
   }
@@ -198,7 +204,7 @@ export class Engine {
   // 'rec' — записи блока, 'synth' — генерация по замерам
   setSource(id) {
     this.opts.source = id;
-    if (this.ready) this.send({ type: 'source', id });
+    if (this.ready) this.send({ type: 'source', id: this.recFailed ? 'synth' : id });
   }
 
   // patch: power, tone (TONE), man ('off' | 'manual' | 'pa' | 'wolf'), manHeld, horn, mute (PTT), radio

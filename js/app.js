@@ -259,6 +259,7 @@ async function setPower(on, vol) {
     if (!state.power) return;
     click(1); haptic();
     wakeLock(true);
+    if (engine.recFailed) flashStatus('записи не загрузились — звучит синтез', true);
   } else {
     state.power = false;
     state.alt = false;
