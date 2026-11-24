@@ -15,7 +15,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="css/style.css?v=25">
+  <link rel="stylesheet" href="css/style.css?v=26">
 </head>
 <body>
   <main class="dash" id="dash" data-power="off">
@@ -162,12 +162,8 @@
 
     <!-- крупное управление -->
     <div class="modes" id="modes" role="radiogroup" aria-label="Режим">
-      <button type="button" role="radio" data-mode="0">HI-LO</button>
-      <button type="button" role="radio" data-mode="1">YELP</button>
-      <button type="button" role="radio" data-mode="2">WAIL</button>
       <button type="button" role="radio" data-mode="3">STANDBY</button>
       <button type="button" role="radio" data-mode="4">PA</button>
-      <button type="button" role="radio" data-mode="5">RADIO</button>
     </div>
 
     <div class="bigkeys">
@@ -186,7 +182,7 @@
     <div class="boot-in">
       <img src="icons/icon-192.png" alt="" width="72" height="72">
       <h1>HAZARD 7007</h1>
-      <p class="ver">версия 25 · MAN как на видео «Hazard 070»</p>
+      <p class="ver">версия 26 · только PA и STANDBY</p>
       <p id="bootText">Пульт СГУ. Нажми кнопку — включится звук и пульт.</p>
       <button type="button" class="boot-btn" id="bootBtn">ВКЛЮЧИТЬ</button>
       <ul class="boot-tips">
@@ -226,17 +222,6 @@
       </section>
 
       <section class="card">
-        <h3>RADIO</h3>
-        <div class="line">
-          <span>Аудиофайл<small id="radioInfo">не выбран</small></span>
-          <span class="line-btns">
-            <label class="pill">Выбрать<input type="file" id="radioFile" accept="audio/*"></label>
-            <button type="button" class="pill ghost" id="btnRadioClear" aria-label="Убрать файл">✕</button>
-          </span>
-        </div>
-      </section>
-
-      <section class="card">
         <h3>Пульт</h3>
         <label class="line"><span>Не гасить экран</span><input type="checkbox" class="sw" id="optWake" checked></label>
         <label class="line"><span>Вибро-отклик</span><input type="checkbox" class="sw" id="optHaptic" checked></label>
@@ -246,15 +231,11 @@
       <details class="card help">
         <summary>Как пользоваться</summary>
         <dl class="howto">
-          <dt>⏻ / OFF/VOL</dt><dd>включить и выключить. Громкость — ползунок или ручка OFF/VOL.</dd>
-          <dt>Режим</dt><dd>кнопки под пультом или ручка справа.</dd>
-          <dt>HI-LO · YELP · WAIL</dt><dd>выбрал режим — тишина. Нажми MAN — пошёл тон режима; ещё раз — второй тон; ещё раз — тишина.</dd>
-          <dt>Держишь MAN</dt><dd>разгон и трель, как на блоке; отпустил — спад.</dd>
-          <dt>MAN на STANDBY</dt><dd>держишь — разгон и трель, отпустил — спад. Можно «Волк» (⚙).</dd>
-          
-          <dt>HORN</dt><dd>ревун, пока держишь. Короткий тап — «кряк».</dd>
-          <dt>PTT</dt><dd>держи и говори — голос идёт в динамик, сирена глушится.</dd>
-          <dt>Нет звука?</dt><dd>прибавь громкость кнопками сбоку; проверь, что звук не ушёл в Bluetooth; закрой приложение свайпом и открой снова.</dd>
+          <dt>⏻</dt><dd>включить и выключить. Громкость — ползунок.</dd>
+          <dt>PA</dt><dd>MAN: нажал — «ву», нажатия подряд — «ву-ву-ву», держишь — разгон и трель, отпустил — спад.</dd>
+          <dt>STANDBY</dt><dd>MAN — вой волка.</dd>
+          <dt>HORN</dt><dd>кряк, пока держишь.</dd>
+          <dt>PTT</dt><dd>держи и говори — голос в динамик.</dd>
         </dl>
         <ul class="keys" id="keysHelp">
           <li><kbd>F1</kbd>–<kbd>F6</kbd> режимы · <kbd>X</kbd> MAN · <kbd>C</kbd> HORN · <kbd>V</kbd> PTT · <kbd>F9</kbd> питание · <kbd>Esc</kbd> стоп · <kbd>↑</kbd><kbd>↓</kbd> громкость</li>
@@ -272,6 +253,6 @@
   <input type="checkbox" switch id="hapticSwitch" class="haptic" tabindex="-1" aria-hidden="true">
   <label for="hapticSwitch" id="hapticLabel" class="haptic" aria-hidden="true"></label>
 
-  <script type="module" src="js/app.js?v=25"></script>
+  <script type="module" src="js/app.js?v=26"></script>
 </body>
 </html>

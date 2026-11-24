@@ -1,4 +1,4 @@
-import { Engine, TONE } from './engine.js?v=25';
+import { Engine, TONE } from './engine.js?v=26';
 
 // Положения переключателя — как на пульте Hazard 7007
 const MODES = ['HI-LO', 'YELP', 'WAIL', 'STANDBY', 'PA', 'RADIO'];
@@ -41,7 +41,7 @@ const state = {
   hz: 0,
   level: 0,
 };
-if (!(state.mode >= 0 && state.mode < MODES.length)) state.mode = 3;
+if (![3, 4].includes(state.mode)) state.mode = 4;
 if (!(state.volume > 0.02)) state.volume = 0.5;
 if (!['siren', 'wolf'].includes(state.manStyle)) state.manStyle = 'siren';
 if (!['rec', 'synth'].includes(state.source)) state.source = 'rec';
@@ -101,6 +101,10 @@ function currentTone() {
 }
 const TONE_NAME = { [TONE.WAIL]: 'WAIL', [TONE.YELP]: 'YELP', [TONE.HILO]: 'HI-LO', [TONE.PHASER]: 'PHASER' };
 function manRole() {
+  if (state.mode === 3) return 'wolf';
+  return 'manual';
+}
+function manRoleOld() {
   if (SIREN_MODES.has(state.mode)) return 'tone';
   if ((state.mode === 3 || state.mode === 5) && state.manStyle === 'wolf') return 'wolf';
   return 'manual';
@@ -166,8 +170,11 @@ knurl($('volKnurl'), 40, 49, 60);
 knurl($('modeKnurl'), 51, 63, 80);
 
 // ---------------------------------------------------------------- переключатель режимов
+// оставлены только два режима: STANDBY (MAN — «Волк») и PA (MAN — ручная сирена)
+const ALLOWED = [3, 4];
 function selectMode(i, user) {
   i = Math.max(0, Math.min(MODES.length - 1, i));
+  if (!ALLOWED.includes(i)) i = i < 3 ? 3 : 4;
   if (i === state.mode) return;
   state.mode = i;
   state.alt = false; state.running = false; state.holdSound = false;
@@ -396,7 +403,7 @@ const volRot = $('volRot'), modeRot = $('modeRot');
 const MAN_CAP = {
   tone: () => !state.running ? `нажми — ${TONE_NAME[[TONE.HILO, TONE.YELP, TONE.WAIL][state.mode]]}` : state.alt ? 'нажми — тишина' : `нажми — ${TONE_NAME[altTone()]}`,
   manual: () => 'держи — разгон и трель',
-  wolf: () => '«Волк»',
+  wolf: () => 'нажми — вой волка',
 };
 // тон, на который переключит MAN
 function altTone() {
@@ -545,10 +552,6 @@ function segRow(title, opts, value, onPick) {
     flashStatus(v.id === 'media' ? 'звук как у видео — плотнее' : 'звук напрямую — без задержки');
   });
 }
-segRow('MAN на STANDBY и RADIO', [{ id: 'siren', name: 'Разгон и трель' }, { id: 'wolf', name: '«Волк»' }], state.manStyle, (v) => {
-  state.manStyle = v.id; store.set('manStyle', v.id); sync();
-  flashStatus(v.id === 'wolf' ? 'MAN на STANDBY — «Волк»' : 'MAN на STANDBY — разгон и трель');
-});
 
 const optMic = $('optMic');
 function renderMic() {
@@ -586,51 +589,7 @@ for (const [id, key] of [['optWake', 'wake'], ['optHaptic', 'haptic'], ['optBeep
   });
 }
 
-// RADIO: файл хранится в IndexedDB и переживает перезапуск
-const DB = {
-  open() {
-    return new Promise((res, rej) => {
-      const r = indexedDB.open('hazard7007', 1);
-      r.onupgradeneeded = () => r.result.createObjectStore('files');
-      r.onsuccess = () => res(r.result);
-      r.onerror = () => rej(r.error);
-    });
-  },
-  async put(k, v) { const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('files', 'readwrite'); t.objectStore('files').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); },
-  async get(k) { const db = await this.open(); return new Promise((res, rej) => { const q = db.transaction('files').objectStore('files').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); },
-  async del(k) { const db = await this.open(); return new Promise((res) => { const t = db.transaction('files', 'readwrite'); t.objectStore('files').delete(k); t.oncomplete = res; t.onerror = res; }); },
-};
-
-let pendingRadio = null;
-const radioInfo = (t) => { $('radioInfo').textContent = t; };
-async function useRadio(name, data) {
-  if (!engine.ready) { pendingRadio = { name, data }; state.radioName = name; radioInfo(`«${name}» — загрузится при включении`); render(); return; }
-  try {
-    const dur = await engine.loadRadio(data);
-    state.radioName = name;
-    radioInfo(`«${name}» · ${Math.floor(dur / 60)}:${String(Math.round(dur % 60)).padStart(2, '0')} · играет на RADIO по кругу`);
-  } catch {
-    state.radioName = null;
-    radioInfo('не читается — попробуй MP3, M4A или WAV');
-  }
-  render();
-}
-engine.onReady = () => { if (pendingRadio) { const p = pendingRadio; pendingRadio = null; useRadio(p.name, p.data); } };
-$('radioFile').addEventListener('change', async (e) => {
-  const f = e.target.files[0]; e.target.value = '';
-  if (!f) return;
-  if (f.size > 40 * 1024 * 1024) { radioInfo('больше 40 МБ — выбери покороче'); return; }
-  const data = await f.arrayBuffer();
-  DB.put('radio', { name: f.name, data }).catch(() => {});
-  useRadio(f.name, data);
-});
-$('btnRadioClear').addEventListener('click', () => {
-  engine.clearRadio(); state.radioName = null; pendingRadio = null;
-  DB.del('radio').catch(() => {});
-  radioInfo('не выбран');
-  sync();
-});
-DB.get('radio').then((r) => { if (r && r.data) useRadio(r.name, r.data); }).catch(() => {});
+// RADIO убран (остались только PA и STANDBY)
 
 // ---------------------------------------------------------------- офлайн
 async function setupOffline() {

@@ -76,7 +76,7 @@ def main():
 
     icon192 = 'data:image/png;base64,' + b64('icons/icon-192.png')
     touch = 'data:image/png;base64,' + b64('icons/apple-touch-icon.png')
-    html = html.replace('<link rel="stylesheet" href="css/style.css?v=25">', '<style>\n' + css + '\n</style>')
+    html = html.replace('<link rel="stylesheet" href="css/style.css?v=26">', '<style>\n' + css + '\n</style>')
     html = html.replace('<link rel="manifest" href="manifest.webmanifest">\n', '')
     html = html.replace('href="icons/icon-192.png"', 'href="' + icon192 + '"')
     html = html.replace('src="icons/icon-192.png"', 'src="' + icon192 + '"')
@@ -91,7 +91,7 @@ def main():
         '</script>\n'
         '<script type="module">\n' + safe_script(bundle) + '\n</script>'
     )
-    tag = '<script type="module" src="js/app.js?v=25"></script>'
+    tag = '<script type="module" src="js/app.js?v=26"></script>'
     if tag not in html:
         sys.exit('не нашёл подключение js/app.js в index.html')
     html = html.replace(tag, scripts)
