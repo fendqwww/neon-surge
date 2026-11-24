@@ -1,24 +1,8 @@
-// HAZARD 7007 — аудиодвижок на живых записях блока.
-// Все тоны — петли, вырезанные из видео с настоящим Hazard 7007 (папка sounds/).
-// HI-LO и ручной вой (MAN) играются из записанного тона блока с изменением скорости.
+// HAZARD 7007 — звуковой движок.
+// Тоны блока генерирует synth.js в отдельном звуковом потоке (AudioWorklet) — без щелчков и задержек.
+// Частоты, скорости воя и HORN сняты с видео настоящего Hazard 7007. «Волк» — запись с видео 2.
 
 export const TONE = { OFF: 0, WAIL: 1, YELP: 2, HILO: 3, PHASER: 4 };
-
-export const VARIANTS = {
-  yelp: [{ id: 'yelp', name: 'YELP 1' }, { id: 'yelp2', name: 'YELP 2' }],
-  man: [{ id: 'tone', name: 'Ручная сирена' }, { id: 'wolf', name: 'Волк' }],
-  horn: [{ id: 'horn3', name: 'HORN 1' }, { id: 'horn', name: 'HORN 2' }, { id: 'horn2', name: 'HORN 3' }],
-};
-
-// Звуки: «чистые» (sounds/) — контур частоты снят с записей блока, собраны заново без шума и эха;
-// «запись» (sounds/rec/) — сами куски видео как есть. «Волк» — всегда запись.
-const FILES = ['wail', 'yelp', 'yelp2', 'pulsar', 'horn', 'horn2', 'horn3', 'tone', 'hilo'];
-const LEVELS = { clean: 0.56, rec: 0.24 }; // целевой RMS: пик каждого звука ≈ 0.75 — запас до потолка, без клиппинга
-
-// Ручная сирена (MAN), снято с записи блока:
-// держишь — разгон ~370 → 1430 Гц за 0.27 с (≈3900 Гц/с), потолок ~1500 Гц;
-// отпустил — спад по экспоненте (1216 → 484 Гц за 0.72 с, k ≈ 1.27/с), ниже ~300 Гц глохнет.
-const MAN = { start: 370, max: 1450, rise: 2600, fall: 0.9, cut: 300, spinTo: 1150 };
 
 function silentWavUrl() {
   const rate = 8000, n = rate / 2, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
@@ -38,18 +22,15 @@ export class Engine {
   constructor() {
     this.ctx = null;
     this.ready = false;
-    this.buf = {};
-    this.meta = {};
+    this.node = null;
+    this.state = { power: false, tone: 0, man: 'off', manHeld: false, horn: false, mute: false, radio: false };
+    this.opts = { volume: 0.8, micDb: 18, timbre: 'clean' };
+    this.hz = 0;          // текущая частота тона (для дисплея)
+    this.horning = false;
+    this.wolfing = false;
     this.micStream = null;
     this.radioBuffer = null;
     this.radioSrc = null;
-    this.siren = null;   // текущая петля сирены
-    this.hornV = null;
-    this.manV = null;
-    this.manF = 0;
-    this.state = { tone: 0, auto: false, man: false, horn: false, ptt: false, radio: false };
-    this.opts = { volume: 0.7, micDb: 18, set: 'clean', variant: { yelp: 'yelp', horn: 'horn3', man: 'tone' } };
-    this.wolfV = null;
   }
 
   // Вызывать СИНХРОННО внутри жеста (touchend / click / keydown) — иначе iPhone не даст звук.
@@ -81,7 +62,6 @@ export class Engine {
 
   get running() { return !!this.ctx && this.ctx.state === 'running'; }
 
-  // Можно звать на любой жест — записи грузятся один раз.
   start() {
     this.unlock();
     if (!this.startPromise) this.startPromise = this._start().catch((e) => { this.startPromise = null; throw e; });
@@ -90,83 +70,86 @@ export class Engine {
 
   buildGraph() {
     const ctx = this.ctx;
-    // Выход без перегруза: тоны идут чисто, как с блока. Громкость ручки стоит ДО лимитера,
-    // лимитер только ловит пики у самого потолка (-1 дБ) — никакого хрипа и квадрата.
+    // тоны идут чисто, почти на полную шкалу; громкость ручки — до лимитера,
+    // лимитер только страхует микрофон и RADIO у самого потолка
     this.master = ctx.createGain();
-    const lowCut = ctx.createBiquadFilter(); lowCut.type = 'highpass'; lowCut.frequency.value = 200; lowCut.Q.value = 0.7;
-    const body = ctx.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 700; body.Q.value = 0.9; body.gain.value = 2;
-    const air = ctx.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 4500; air.gain.value = -4;
-    this.post = ctx.createGain(); // сюда же идёт микрофон (у него своя обработка)
-    this.master.connect(lowCut).connect(body).connect(air).connect(this.post);
+    this.post = this.master; // сюда же идёт микрофон
     this.volume = ctx.createGain();
     this.volume.gain.value = this.curve(this.opts.volume);
     const limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -1.5; limiter.knee.value = 0; limiter.ratio.value = 20;
-    limiter.attack.value = 0.001; limiter.release.value = 0.06;
+    limiter.threshold.value = -0.3; limiter.knee.value = 0; limiter.ratio.value = 20;
+    limiter.attack.value = 0.001; limiter.release.value = 0.08;
     this.analyser = ctx.createAnalyser();
-    this.analyser.fftSize = 4096;
+    this.analyser.fftSize = 2048;
     this.analyser.smoothingTimeConstant = 0.3;
-    this.post.connect(this.volume).connect(limiter).connect(this.analyser).connect(ctx.destination);
-
-    this.sirenGate = ctx.createGain();
-    this.sirenGate.connect(this.master);
+    this.master.connect(this.volume).connect(limiter).connect(this.analyser).connect(ctx.destination);
     this.radioGate = ctx.createGain(); this.radioGate.gain.value = 0;
     this.radioGate.connect(this.master);
   }
 
-  async fetchOk(u) {
-    let last;
-    for (let i = 0; i < 3; i++) {
-      try { const r = await fetch(u, { cache: i ? 'reload' : 'default' }); if (r.ok) return r; last = new Error('HTTP ' + r.status); }
-      catch (e) { last = e; }
-    }
-    throw last;
-  }
-
-  async loadSet(set) {
-    const ctx = this.ctx;
-    const root = new URL('../sounds/', import.meta.url);
-    const base = set === 'rec' ? new URL('rec/', root) : root;
-    const meta = await (await this.fetchOk(new URL('meta.json', base))).json();
-    const buf = {}, bad = [];
-    const files = FILES.filter((n) => meta[n]).map((n) => [n, base]);
-    if (!this.buf.wolf) files.push(['wolf', root]);
-    await Promise.all(files.map(async ([n, b]) => {
-      try {
-        const ab = await (await this.fetchOk(new URL(n + '.wav', b))).arrayBuffer();
-        buf[n] = await new Promise((res, rej) => ctx.decodeAudioData(ab, res, rej));
-      } catch { bad.push(n); }
-    }));
-    if (bad.length === files.length) throw new Error('записи не скачались — проверь интернет');
-    if (!meta.wolf) meta.wolf = this.meta.wolf;
-    if (this.buf.wolf) buf.wolf = this.buf.wolf;
-    this.meta = meta; this.buf = buf; this.loadedSet = set;
-  }
-
-  // переключить «чистый звук» / «запись с видео» на лету
-  async setSoundSet(set) {
-    this.opts.set = set;
-    if (!this.ready || this.loadedSet === set) return;
-    await this.loadSet(set);
-    this.stopSiren(0.02);
-    if (this.hornV) { this.stopVoice(this.hornV, 0.02); this.hornV = null; }
-    if (this.manV) { this.stopVoice(this.manV, 0.02); this.manV = null; }
-    this.apply(); this.manTick();
-  }
-
   async _start() {
-    await this.loadSet(this.opts.set);
+    const ctx = this.ctx;
+    const url = new URL('synth.js', import.meta.url);
+    let node = null;
+    if (ctx.audioWorklet && window.AudioWorkletNode) {
+      try {
+        await ctx.audioWorklet.addModule(url);
+        node = new AudioWorkletNode(ctx, 'hazard-synth', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] });
+        node.port.onmessage = (e) => this.onSynth(e.data);
+        this.send = (m, tr) => node.port.postMessage(m, tr || []);
+      } catch { node = null; }
+    }
+    if (!node) {
+      // старый Safari без AudioWorklet: тот же генератор в основном потоке
+      if (!window.HazardSynth) await new Promise((res, rej) => {
+        const s = document.createElement('script'); s.src = url; s.onload = res; s.onerror = () => rej(new Error('нет файла звука'));
+        document.head.appendChild(s);
+      });
+      const syn = new window.HazardSynth(ctx.sampleRate);
+      syn.onStat = (m) => this.onSynth(m);
+      node = ctx.createScriptProcessor(1024, 1, 1);
+      const blk = new Float32Array(128);
+      node.onaudioprocess = (e) => {
+        const out = e.outputBuffer.getChannelData(0);
+        for (let i = 0; i < out.length; i += 128) { syn.render(blk); out.set(blk, i); }
+      };
+      this.send = (m) => syn.message(m);
+    }
+    node.connect(this.master);
+    this.node = node;
+    this.send({ type: 'timbre', id: this.opts.timbre });
     this.ready = true;
-    this.apply();
-    this.manTimer = setInterval(() => this.manTick(), 20);
+    this.push();
+    this.loadWolf();
     if (this.onReady) this.onReady();
+  }
+
+  // «Волк» — запись с блока (видео 2); если не скачалась, остальное работает
+  async loadWolf() {
+    for (let i = 0; i < 3; i++) {
+      try {
+        const r = await fetch(new URL('../sounds/wolf.wav', import.meta.url), { cache: i ? 'reload' : 'default' });
+        if (!r.ok) continue;
+        const ab = await r.arrayBuffer();
+        const buf = await new Promise((res, rej) => this.ctx.decodeAudioData(ab, res, rej));
+        const pcm = new Float32Array(buf.getChannelData(0));
+        this.send({ type: 'wolfData', pcm }, [pcm.buffer]);
+        this.wolfReady = true;
+        return;
+      } catch { /* ещё раз */ }
+    }
+  }
+
+  onSynth(m) {
+    if (m.type !== 'stat') return;
+    this.hz = m.f;
+    this.horning = m.horn;
+    this.wolfing = m.wolf;
   }
 
   resume() { if (this.ctx) this.unlock(); }
 
-  get level() { return LEVELS[this.loadedSet] || LEVELS.clean; }
-
-  curve(v) { return v <= 0 ? 0 : Math.pow(v, 1.25) * 1.15; }
+  curve(v) { return v <= 0 ? 0 : Math.pow(v, 1.6); }
 
   ramp(param, value, time = 0.012) {
     const t = this.ctx.currentTime;
@@ -177,202 +160,48 @@ export class Engine {
 
   setVolume(v) {
     this.opts.volume = v;
-    if (this.ready) this.ramp(this.volume.gain, this.curve(v), 0.05);
+    if (this.ctx) this.ramp(this.volume.gain, this.curve(v), 0.05);
   }
 
-  setVariant(kind, id) {
-    this.opts.variant[kind] = id;
-    if (!this.ready) return;
-    // перезапускаем звучащий тон, чтобы вариант применился сразу
-    if (this.siren) { const t = this.siren.tone; this.stopSiren(); this.startSiren(t); }
-    if (kind === 'man') this.reset();
+  setTimbre(id) {
+    this.opts.timbre = id;
+    if (this.ready) this.send({ type: 'timbre', id });
   }
 
-  // ---------- воспроизведение петель
-  voice(name, { offset = 0, rate = 1, gain = 1, fade = 0.02, dest } = {}) {
-    const ctx = this.ctx;
-    const m = this.meta[name] || { loopStart: 0, loopEnd: 0.1, rms: 1 };
-    const b = this.buf[name] || ctx.createBuffer(1, 4410, ctx.sampleRate); // нет файла — тишина вместо падения
-    const s = ctx.createBufferSource();
-    s.buffer = b; s.loop = true;
-    s.loopStart = m.loopStart; s.loopEnd = Math.min(m.loopEnd, b.duration);
-    s.playbackRate.value = rate;
-    const g = ctx.createGain();
-    const lvl = Math.min(3.2, this.level / m.rms) * gain;
-    const t = ctx.currentTime;
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(lvl, t + fade);
-    s.connect(g).connect(dest || this.sirenGate);
-    s.start(t, offset);
-    return { src: s, gain: g, lvl: Math.min(3.2, this.level / m.rms), name };
-  }
-
-  stopVoice(v, fade = 0.03) {
-    if (!v) return;
-    const t = this.ctx.currentTime;
-    v.gain.gain.cancelScheduledValues(t);
-    v.gain.gain.setValueAtTime(v.gain.gain.value, t);
-    v.gain.gain.linearRampToValueAtTime(0, t + fade);
-    try { v.src.stop(t + fade + 0.02); } catch { /* ignore */ }
-    if (v.timer) clearInterval(v.timer);
-  }
-
-  sampleFor(tone) {
-    switch (tone) {
-      case TONE.WAIL: return 'wail';
-      case TONE.YELP: return this.opts.variant.yelp;
-      case TONE.PHASER: return 'pulsar';
-      case TONE.HILO: return this.buf.hilo ? 'hilo' : 'tone';
-      default: return null;
-    }
-  }
-
-  startSiren(tone, fade = 0.025) {
-    const name = this.sampleFor(tone);
-    if (!name) return;
-    const v = this.voice(name, { fade });
-    v.tone = tone;
-    if (tone === TONE.HILO && name === 'tone') {
-      // HI-LO по паспорту: 1100 / 670 Гц, 55 циклов в минуту — из записанного тона блока
-      const hz = this.meta.tone.hz, half = 60 / 55 / 2;
-      const hi = 1100 / hz, lo = 670 / hz;
-      let next = this.ctx.currentTime, high = true;
-      const sched = () => {
-        const horizon = this.ctx.currentTime + 3;
-        while (next < horizon) {
-          v.src.playbackRate.setValueAtTime(high ? hi : lo, next);
-          next += half; high = !high;
-        }
-      };
-      sched();
-      v.timer = setInterval(sched, 1000);
-    }
-    this.siren = v;
-  }
-
-  stopSiren(fade = 0.03) { if (this.siren) { this.stopVoice(this.siren, fade); this.siren = null; } }
-
-  // Главная логика кнопки MAN (как на видео с блоком):
-  //  • PA: держишь — разгон и трель (видео 4); отпустил — спад от текущей высоты;
-  //  • STANDBY / RADIO: ручная сирена — держишь, разгон; отпустил — спад;
-  //  • частые нажатия продолжают с текущей высоты — «спадающий ритм».
-  manTick() {
-    if (!this.ready) return;
-    const st = this.state, dt = 0.02;
-    const pressed = st.man && !st.ptt; // MAN и HORN можно держать вместе — «кряк» поверх тона
-    const tone = st.tone;
-
-    // HILO / YELP / WAIL (и тон, на который их переключила MAN) воют сами
-    if (tone && st.auto) {
-      if (!this.siren || this.siren.tone !== tone) {
-        if (this.siren) this.stopSiren(0.03);
-        this.startSiren(tone, 0.03);
-      }
-      if (this.manV) { this.stopVoice(this.manV, 0.08); this.manV = null; this.manF = 0; }
-      return;
-    }
-
-    if (this.siren) {
-      if (!pressed) {
-        const f = this.peakHz() || 1200;
-        this.stopSiren(0.04);
-        this.manF = Math.max(450, Math.min(MAN.max, f));
-        this.ensureMan(0.04);
-      } else if (this.siren.tone !== tone) {
-        this.stopSiren(0.03);
-        if (tone) this.startSiren(tone); else this.ensureMan(0.03);
-        return;
-      } else return;
-    }
-
-    const manual = pressed && (tone || this.opts.variant.man === 'tone');
-    if (manual) {
-      if (this.manF < MAN.start) this.manF = MAN.start;
-      const room = Math.max(0, 1 - this.manF / MAN.max);
-      this.manF = Math.min(MAN.max, this.manF + MAN.rise * Math.sqrt(room) * dt);
-      // HILO / YELP / WAIL включаются сразу, как на видео; PA — после разгона (видео 4)
-      // на PA нажатие во время спада сразу даёт всплеск трели (видео 4, 13–14.6 с)
-      if (tone && (this.manF >= MAN.spinTo || (this.manV && this.manF > 650))) {
-        this.startSiren(tone, tone === TONE.PHASER ? 0.05 : 0.008);
-        if (this.manV) { this.stopVoice(this.manV, 0.04); this.manV = null; }
-        return;
-      }
-    } else {
-      this.manF *= Math.exp(-MAN.fall * dt);
-    }
-    if (!manual && this.manF <= MAN.cut) {
-      this.manF = 0;
-      if (this.manV) { this.stopVoice(this.manV, 0.06); this.manV = null; }
-      return;
-    }
-    this.ensureMan(0.012);
-    const t = this.ctx.currentTime;
-    const lvl = this.manV.lvl * Math.min(1, (this.manF - MAN.cut) / 120 + (manual ? 1 : 0));
-    this.manV.src.playbackRate.setTargetAtTime(this.manF / this.meta.tone.hz, t, 0.012);
-    this.manV.gain.gain.setTargetAtTime(Math.min(this.manV.lvl, lvl), t, 0.02);
-  }
-
-  ensureMan(fade) {
-    if (!this.manV && this.manF > 0) {
-      this.manV = this.voice('tone', { rate: this.manF / this.meta.tone.hz, fade, dest: this.master });
-    }
-  }
-
-  // «Волк»: записанный вой целиком, каждое нажатие запускает его заново
-  wolf() {
-    const ctx = this.ctx, b = this.buf.wolf;
-    if (this.wolfV) this.stopVoice(this.wolfV, 0.03);
-    const s = ctx.createBufferSource(); s.buffer = b;
-    const g = ctx.createGain(); const lvl = Math.min(3, LEVELS.rec / this.meta.wolf.rms);
-    const t = ctx.currentTime;
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(lvl, t + 0.004);
-    s.connect(g).connect(this.master);
-    s.start(t);
-    const v = { src: s, gain: g, lvl };
-    s.onended = () => { if (this.wolfV === v) { this.wolfV = null; this.apply(); } };
-    this.wolfV = v;
-  }
-
+  // patch: power, tone (TONE), man ('off' | 'manual' | 'pa' | 'wolf'), manHeld, horn, mute (PTT), radio
   set(patch) {
-    const wasMan = this.state.man;
+    const was = { ...this.state };
     Object.assign(this.state, patch);
-    if (this.ready && this.state.man && !wasMan && !this.state.tone && this.opts.variant.man === 'wolf' && !this.state.ptt) this.wolf();
-    this.apply();
-    this.manTick();
+    const s = this.state;
+    if (!this.ready) return;
+    if (s.man === 'wolf' && s.manHeld && !was.manHeld && s.power && !s.mute) this.send({ type: 'wolf' });
+    if ((was.man === 'wolf' && s.man !== 'wolf') || !s.power) this.send({ type: 'wolfStop' });
+    this.push();
   }
 
-  apply() {
+  push() {
     if (!this.ready) return;
     const s = this.state;
-    // HORN ложится поверх тона (как на видео 3, 8–10 с), тон под ним приглушается; PTT глушит всё
-    const hornOn = s.horn && !s.ptt;
-    if (hornOn && !this.hornV) this.hornV = this.voice(this.opts.variant.horn, { fade: 0.004, dest: this.master });
-    if (!hornOn && this.hornV) { this.stopVoice(this.hornV, 0.03); this.hornV = null; }
-    this.ramp(this.sirenGate.gain, s.ptt ? 0 : hornOn ? 0.4 : 1, 0.012);
-    this.ramp(this.radioGate.gain, s.radio && !s.ptt && !hornOn ? 1 : 0, 0.04);
-    if (this.micGate) this.ramp(this.micGate.gain, s.ptt ? 1 : 0, 0.01);
-    if (s.radio) this.ensureRadio(); else this.stopRadio();
+    this.send({
+      type: 'state',
+      s: {
+        power: s.power, tone: s.tone, horn: s.horn, mute: s.mute,
+        man: s.man === 'wolf' ? 'off' : s.man, manHeld: s.manHeld,
+      },
+    });
+    const manSounds = s.manHeld && s.man !== 'off';
+    this.ramp(this.radioGate.gain, s.power && s.radio && !s.mute && !s.horn && !manSounds ? 1 : 0, 0.06);
+    if (this.micGate) this.ramp(this.micGate.gain, s.mute ? 1 : 0, 0.01);
+    if (s.radio && s.power) this.ensureRadio(); else this.stopRadio();
   }
 
   reset() {
     if (!this.ready) return;
-    this.manF = 0;
-    if (this.manV) { this.stopVoice(this.manV, 0.03); this.manV = null; }
-    if (this.wolfV) { this.stopVoice(this.wolfV, 0.03); this.wolfV = null; }
-    this.apply();
+    this.send({ type: 'reset' });
+    this.push();
   }
 
-  // текущая основная частота (для индикатора)
-  peakHz() {
-    if (!this.ready) return 0;
-    const an = this.analyser, n = an.frequencyBinCount;
-    if (!this.fbuf || this.fbuf.length !== n) this.fbuf = new Float32Array(n);
-    an.getFloatFrequencyData(this.fbuf);
-    const hzPerBin = this.ctx.sampleRate / an.fftSize;
-    let best = -Infinity, bi = 0;
-    for (let i = Math.floor(350 / hzPerBin); i < 2400 / hzPerBin; i++) if (this.fbuf[i] > best) { best = this.fbuf[i]; bi = i; }
-    return best > -70 ? bi * hzPerBin : 0;
-  }
+  peakHz() { return this.ready && this.state.power ? this.hz : 0; }
 
   // механический щелчок переключателя
   click(strength = 1) {
@@ -386,7 +215,7 @@ export class Engine {
     }
     const s = ctx.createBufferSource(); s.buffer = this.clickBuf;
     const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 1.2;
-    const g = ctx.createGain(); g.gain.value = 1.6 * strength;
+    const g = ctx.createGain(); g.gain.value = 1.2 * strength;
     s.connect(bp).connect(g).connect(ctx.destination);
     s.start(t);
   }
@@ -413,7 +242,7 @@ export class Engine {
     const sat = ctx.createWaveShaper(); sat.curve = this.shaper(1.6); sat.oversample = '2x';
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -18; comp.knee.value = 6; comp.ratio.value = 12; comp.attack.value = 0.003; comp.release.value = 0.15;
-    this.micGate = ctx.createGain(); this.micGate.gain.value = this.state.ptt ? 1 : 0;
+    this.micGate = ctx.createGain(); this.micGate.gain.value = this.state.mute ? 1 : 0;
     const out = ctx.createGain(); out.gain.value = 1.4;
     src.connect(hp).connect(hp2).connect(pres).connect(lp).connect(this.micGain).connect(sat).connect(comp).connect(this.micGate).connect(out).connect(this.post);
     this.micNodes = [src, out];
@@ -447,7 +276,7 @@ export class Engine {
     const buf = await new Promise((res, rej) => this.ctx.decodeAudioData(arrayBuffer.slice(0), res, rej));
     this.stopRadio();
     this.radioBuffer = buf;
-    if (this.state.radio) this.ensureRadio();
+    if (this.state.radio && this.state.power) this.ensureRadio();
     return buf.duration;
   }
 
@@ -465,6 +294,6 @@ export class Engine {
   stopRadio() {
     if (!this.radioSrc) return;
     const s = this.radioSrc; this.radioSrc = null;
-    try { s.stop(this.ctx.currentTime + 0.06); } catch { /* ignore */ }
+    try { s.stop(this.ctx.currentTime + 0.08); } catch { /* ignore */ }
   }
 }

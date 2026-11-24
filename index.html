@@ -9,7 +9,8 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#0a0a0b">
-  <meta name="description" content="Пульт СГУ Premier Hazard 7007 в телефоне: WAIL, YELP, HI-LO, PULSAR, MAN, AIR HORN, громкая связь с тангенты и RADIO. Работает без интернета.">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Пульт СГУ Hazard 7007 в телефоне: WAIL, YELP, HI-LO, PHASER, MAN, HORN, громкая связь и RADIO. Работает без интернета.">
   <title>Hazard 7007</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
@@ -18,18 +19,27 @@
 </head>
 <body>
   <main class="dash" id="dash" data-power="off">
-    <!-- дисплей: что играет, частота, уровень, подсказка -->
+    <!-- дисплей: питание, что играет, частота, уровень, громкость, подсказка -->
     <header class="display">
       <div class="disp-row">
-        <i class="ro-led" id="roLed"></i>
-        <b class="ro-mode" id="roMode">ВЫКЛ</b>
+        <button class="pwr" id="btnPower" aria-label="Питание" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8M7.1 6.2a7.5 7.5 0 1 0 9.8 0"/></svg>
+        </button>
+        <div class="ro">
+          <b class="ro-mode" id="roMode">ВЫКЛ</b>
+          <span class="ro-sub" id="roSub">нажми ⏻ или поверни OFF/VOL</span>
+        </div>
         <span class="ro-hz" id="roHz"></span>
         <button class="gear" id="btnSettings" aria-label="Настройки">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Zm8.1-2.6.1-.9-.1-.9 2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.6-.9L15.7 2h-4l-.4 2.6c-.6.2-1.1.5-1.6.9l-2.4-1-2 3.4 2 1.6-.1.9.1.9-2 1.6 2 3.4 2.4-1c.5.4 1 .7 1.6.9l.4 2.6h4l.4-2.6c.6-.2 1.1-.5 1.6-.9l2.4 1 2-3.4-2-1.6Z"/></svg>
         </button>
       </div>
       <div class="meter" aria-hidden="true"><i id="roMeter"></i></div>
-      <p class="status" id="status">Поверни OFF/VOL вправо — пульт включится.</p>
+      <label class="vol">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.6 6a8.5 8.5 0 0 1 0 12"/></svg>
+        <input type="range" id="vol" min="2" max="100" step="1" value="80" aria-label="Громкость">
+        <b id="volVal">80%</b>
+      </label>
     </header>
 
     <!-- ============ ПУЛЬТ (по кадрам видео с настоящим Hazard 7007) ============ -->
@@ -150,9 +160,24 @@
     </svg>
     </div>
 
+    <!-- крупное управление -->
+    <div class="modes" id="modes" role="radiogroup" aria-label="Режим">
+      <button type="button" role="radio" data-mode="0">HI-LO</button>
+      <button type="button" role="radio" data-mode="1">YELP</button>
+      <button type="button" role="radio" data-mode="2">WAIL</button>
+      <button type="button" role="radio" data-mode="3">STANDBY</button>
+      <button type="button" role="radio" data-mode="4">PA</button>
+      <button type="button" role="radio" data-mode="5">RADIO</button>
+    </div>
+
+    <div class="bigkeys">
+      <button type="button" class="bigkey" id="bigMan"><b>MAN</b><small id="manCap">ручная сирена</small></button>
+      <button type="button" class="bigkey" id="bigHorn"><b>HORN</b><small>ревун, пока держишь</small></button>
+    </div>
+
     <button class="ptt" id="mic" aria-label="PTT: держи и говори">
       <i class="ptt-led" id="txLed"></i>
-      <span><b>PTT</b><small>держи и говори — голос в рупор</small></span>
+      <span><b>PTT</b><small id="pttCap">держи и говори — голос в рупор</small></span>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2Z"/></svg>
     </button>
   </main>
@@ -164,8 +189,8 @@
       <p id="bootText">Пульт СГУ. Нажми кнопку — включится звук и пульт.</p>
       <button type="button" class="boot-btn" id="bootBtn">ВКЛЮЧИТЬ</button>
       <ul class="boot-tips">
-        <li>Сделай громче кнопками сбоку на телефоне.</li>
-        <li>Ручка справа — режимы. <b>MAN</b> и <b>HORN</b> — держи.</li>
+        <li>Громкость — кнопками сбоку на телефоне и ползунком в пульте.</li>
+        <li>Режим — кнопки HI-LO · YELP · WAIL… <b>MAN</b> и <b>HORN</b> — жми и держи.</li>
       </ul>
     </div>
   </div>
@@ -182,7 +207,7 @@
       <section class="card">
         <h3>Звук</h3>
         <div id="variants"></div>
-        <p class="note">«Чистый» — частота каждого тона снята с видео настоящего блока и собрана заново, без шума и эха: громко и ровно. «Запись» — куски видео как есть.</p>
+        <p class="note">Все тоны собраны по частотам и скоростям, снятым с видео настоящего блока: WAIL 1120–1770 Гц, YELP 520–1775 Гц (3 раза в секунду), PHASER 20 раз в секунду, HORN — «рык» 54 раза в секунду. «Жёсткий» — больше обертонов, звучит резче, как из рупора.</p>
       </section>
 
       <section class="card">
@@ -220,15 +245,15 @@
       <details class="card help">
         <summary>Как пользоваться</summary>
         <dl class="howto">
-          <dt>OFF/VOL</dt><dd>крути вправо — включение и громкость, до упора влево — выключение. Тап — вкл/выкл.</dd>
-          <dt>Ручка режимов</dt><dd>крути или тапни по надписи.</dd>
-          <dt>HILO · YELP · WAIL</dt><dd>сирена воет сама.</dd>
-          <dt>MAN на сиренах</dt><dd>меняет тон, и он остаётся: HI-LO → WAIL, YELP → PHASER, WAIL → YELP. Ещё раз — обратно.</dd>
+          <dt>⏻ / OFF/VOL</dt><dd>включить и выключить. Громкость — ползунок или ручка OFF/VOL.</dd>
+          <dt>Режим</dt><dd>кнопки под пультом или ручка справа.</dd>
+          <dt>HI-LO · YELP · WAIL</dt><dd>сирена воет сама.</dd>
+          <dt>MAN на сиренах</dt><dd>меняет тон: HI-LO → WAIL, YELP → PHASER, WAIL → YELP. Ещё раз — обратно (в ⚙ можно «пока держишь»).</dd>
+          <dt>MAN на STANDBY</dt><dd>ручная сирена: держишь — разгоняется, отпустил — спадает. Можно «Волк» (⚙).</dd>
           <dt>MAN на PA</dt><dd>держи — разгон и трель, отпустил — спад.</dd>
-          <dt>MAN на STANDBY</dt><dd>ручная сирена: держишь — разгоняется, отпустил — спадает.</dd>
-          <dt>HORN</dt><dd>ревёт, пока держишь.</dd>
+          <dt>HORN</dt><dd>ревун, пока держишь. Короткий тап — «кряк».</dd>
           <dt>PTT</dt><dd>держи и говори — голос идёт в динамик, сирена глушится.</dd>
-          <dt>Нет звука?</dt><dd>громкость кнопками сбоку; проверь, что звук не ушёл в Bluetooth; закрой приложение свайпом и открой снова.</dd>
+          <dt>Нет звука?</dt><dd>прибавь громкость кнопками сбоку; проверь, что звук не ушёл в Bluetooth; закрой приложение свайпом и открой снова.</dd>
         </dl>
         <ul class="keys" id="keysHelp">
           <li><kbd>F1</kbd>–<kbd>F6</kbd> режимы · <kbd>X</kbd> MAN · <kbd>C</kbd> HORN · <kbd>V</kbd> PTT · <kbd>F9</kbd> питание · <kbd>Esc</kbd> стоп · <kbd>↑</kbd><kbd>↓</kbd> громкость</li>
