@@ -29,7 +29,7 @@ const state = {
   alt: false,
   holds: { man: new Set(), horn: new Set(), ptt: new Set() },
   volume: store.get('volume', 0.55),
-  manStyle: store.get('manStyle', 'siren'),   // MAN на STANDBY / RADIO: ручная сирена или «Волк»
+  manStyle: store.get('manStyle', 'siren'),   // MAN на STANDBY / RADIO: WAIL или «Волк»
   source: store.get('source', 'rec'),          // звук: записи блока или синтез
   micDb: store.get('micDb', 18),
   wake: store.get('wake', true),
@@ -533,9 +533,9 @@ segRow('MAN на HILO / YELP / WAIL', [{ id: 'toggle', name: 'Переключа
   state.alt = false; sync();
   flashStatus(v.id === 'hold' ? 'MAN меняет тон, пока держишь' : 'MAN переключает тон');
 });
-segRow('MAN на STANDBY и RADIO', [{ id: 'siren', name: 'Ручная сирена' }, { id: 'wolf', name: '«Волк»' }], state.manStyle, (v) => {
+segRow('MAN на STANDBY и RADIO', [{ id: 'siren', name: 'WAIL' }, { id: 'wolf', name: '«Волк»' }], state.manStyle, (v) => {
   state.manStyle = v.id; store.set('manStyle', v.id); sync();
-  flashStatus(v.id === 'wolf' ? 'MAN на STANDBY — «Волк»' : 'MAN на STANDBY — ручная сирена');
+  flashStatus(v.id === 'wolf' ? 'MAN на STANDBY — «Волк»' : 'MAN на STANDBY — WAIL');
 });
 
 const optMic = $('optMic');
