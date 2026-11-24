@@ -378,3 +378,7 @@ kbd { font-family: ui-monospace, Menlo, monospace; font-size: 11px; padding: 1px
   .vol { margin-top: 6px; }
   .gear { width: 40px; height: 40px; }
 }
+
+/* три режима в ряд */
+.modes { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+@media (orientation: landscape) and (max-height: 560px) { .modes { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; } }

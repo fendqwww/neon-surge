@@ -267,7 +267,7 @@
           y = (tbl[j] + (tbl[j + 1] - tbl[j]) * fr) * this.amp * OUT_SYN;
         }
 
-        // ---- HORN: пока держишь, тон уходит под него, но продолжает идти
+        // ---- HORN — поверх: тон (YELP и др.) под кряком не останавливается, слышно оба
         this.hg += (hornT - this.hg) * (hornT > this.hg ? this.kHornOn : this.kHornOff);
         if (this.hg > 1e-5) {
           let h;
@@ -281,7 +281,7 @@
             const x = this.hc * TBL, j = x | 0, fr = x - j;
             h = (htbl[j] + (htbl[j + 1] - htbl[j]) * fr) * OUT_SYN;
           }
-          y = y * (1 - this.hg) + h * this.hg;
+          y = y * (1 - 0.35 * this.hg) + h * 0.8 * this.hg;
         }
 
         // ---- «Волк»

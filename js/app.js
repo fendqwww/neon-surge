@@ -40,7 +40,7 @@ const state = {
   hz: 0,
   level: 0,
 };
-if (!(state.mode >= 0 && state.mode < MODES.length)) state.mode = 3;
+if (![1, 3, 4].includes(state.mode)) state.mode = 3;
 if (!(state.volume > 0.02)) state.volume = 0.8;
 if (!['siren', 'wolf'].includes(state.manStyle)) state.manStyle = 'siren';
 if (!['rec', 'synth'].includes(state.source)) state.source = 'rec';
@@ -161,8 +161,11 @@ knurl($('volKnurl'), 40, 49, 60);
 knurl($('modeKnurl'), 51, 63, 80);
 
 // ---------------------------------------------------------------- переключатель режимов
+// оставлены три режима: YELP, STANDBY, PA
+const ALLOWED = [1, 3, 4];
 function selectMode(i, user) {
   i = Math.max(0, Math.min(MODES.length - 1, i));
+  if (!ALLOWED.includes(i)) i = i === 0 ? 1 : i === 2 ? 3 : 4;
   if (i === state.mode) return;
   state.mode = i;
   state.alt = false;
@@ -533,7 +536,7 @@ segRow('MAN на HILO / YELP / WAIL', [{ id: 'toggle', name: 'Переключа
   state.alt = false; sync();
   flashStatus(v.id === 'hold' ? 'MAN меняет тон, пока держишь' : 'MAN переключает тон');
 });
-segRow('MAN на STANDBY и RADIO', [{ id: 'siren', name: 'Ручная сирена' }, { id: 'wolf', name: '«Волк»' }], state.manStyle, (v) => {
+segRow('MAN на STANDBY', [{ id: 'siren', name: 'Ручная сирена' }, { id: 'wolf', name: '«Волк»' }], state.manStyle, (v) => {
   state.manStyle = v.id; store.set('manStyle', v.id); sync();
   flashStatus(v.id === 'wolf' ? 'MAN на STANDBY — «Волк»' : 'MAN на STANDBY — ручная сирена');
 });
