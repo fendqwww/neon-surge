@@ -3,14 +3,12 @@ import { Engine, TONE, VARIANTS } from './engine.js';
 // Положения переключателя — как на пульте Hazard 7007
 const MODES = ['HI-LO', 'YELP', 'WAIL', 'STANDBY', 'PA', 'RADIO'];
 // точки-метки положений, как напечатано на пульте
-const MODE_C = { x: 474, y: 132 };
-const MODE_DOTS = [[394, 86], [382, 124], [386, 164], [400, 204], [456, 214], [536, 206]];
-const MODE_ANG = MODE_DOTS.map(([x, y], i) => {
-  const a = Math.atan2(x - MODE_C.x, -(y - MODE_C.y)) * 180 / Math.PI;
-  return i === 5 && a > 0 ? a - 360 : a;
-});
+const MODE_C = { x: 452, y: 118 };
+// метки положений по дуге вокруг ручки, как на блоке: HILO/YELP/WAIL/STANDBY слева, PA и RADIO снизу симметрично
+const MODE_ANG = [-42, -68, -94, -120, -152, -208];
+const MODE_DOTS = MODE_ANG.map((a) => [MODE_C.x + Math.sin(a * Math.PI / 180) * 90, MODE_C.y - Math.cos(a * Math.PI / 180) * 90]);
 const SIREN_MODES = new Set([0, 1, 2]);
-const VOL_C = { x: 148, y: 132 };
+const VOL_C = { x: 136, y: 118 };
 const VOL_OFF = -150, VOL_MIN = -120, VOL_MAX = 150;
 
 const $ = (id) => document.getElementById(id);
@@ -127,15 +125,15 @@ const LABELS = ['HILO', 'YELP', 'WAIL', 'STANDBY', 'PA', 'RADIO'];
 const modeMarks = $('modeMarks');
 MODES.forEach((name, i) => {
   const [dx, dy] = MODE_DOTS[i];
-  el('circle', { cx: dx, cy: dy, r: 4.4, class: 'mode-dot', id: 'md' + i }, modeMarks);
+  el('circle', { cx: dx, cy: dy, r: 4.2, class: 'mode-dot', id: 'md' + i }, modeMarks);
   const below = i >= 4;
   const t = el('text', below
-    ? { x: dx, y: dy + 27, 'text-anchor': 'middle', 'font-size': 22, class: 'gold-text' }
-    : { x: dx - 11, y: dy + 8, 'text-anchor': 'end', 'font-size': 22, class: 'gold-text' }, modeMarks);
+    ? { x: dx, y: dy + 25, 'text-anchor': 'middle', 'font-size': 19, class: 'gold-text' }
+    : { x: dx - 11, y: dy + 7, 'text-anchor': 'end', 'font-size': 19, class: 'gold-text' }, modeMarks);
   t.textContent = LABELS[i];
-  const w = LABELS[i].length * 14 + 26, h = 34;
+  const w = LABELS[i].length * 12 + 24, h = 32;
   const hit = el('rect', below
-    ? { x: dx - w / 2, y: dy - 6, width: w, height: h + 4, fill: 'transparent', class: 'hit' }
+    ? { x: dx - w / 2, y: dy - 8, width: w, height: 38, fill: 'transparent', class: 'hit' }
     : { x: dx - w, y: dy - h / 2, width: w + 10, height: h, fill: 'transparent', class: 'hit' }, modeMarks);
   for (const n of [t, hit]) n.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); selectMode(i, true); });
 });
@@ -147,8 +145,8 @@ function knurl(g, r1, r2, n) {
     el('line', { x1: c * r1, y1: sn * r1, x2: c * r2, y2: sn * r2, stroke: i % 2 ? '#000' : '#3a3b40', 'stroke-width': 1.6 }, g);
   }
 }
-knurl($('volKnurl'), 43, 53, 64);
-knurl($('modeKnurl'), 55, 67, 84);
+knurl($('volKnurl'), 40, 49, 60);
+knurl($('modeKnurl'), 51, 63, 80);
 
 // ---------------------------------------------------------------- переключатель режимов
 function selectMode(i, user) {
@@ -279,7 +277,7 @@ function press(kind, src, down) {
     if (kind === 'man' && SIREN_MODES.has(state.mode)) {
       state.alt = !state.alt;
       sync();
-      flashStatus(state.alt ? `MAN: ${TONE_NAME[currentTone()]} — нажми MAN ещё раз, чтобы вернуть ${MODES[state.mode]}` : `${MODES[state.mode]} — обратно`);
+      flashStatus(state.alt ? `MAN → ${TONE_NAME[currentTone()]} · нажми MAN ещё раз — вернётся ${MODES[state.mode]}` : `Снова ${MODES[state.mode]}`);
       return;
     }
     if (kind === 'ptt' && !engine.micOn) { set.clear(); startMic(true); render(); return; }
@@ -370,13 +368,26 @@ function render() {
   $('roMode').textContent = mode;
 }
 
-// частота и индикатор микрофона
+// частота, уровень и индикатор микрофона
+let meterBuf = null, meterVal = 0;
+const roMeter = $('roMeter');
 function frame() {
   requestAnimationFrame(frame);
   const f = state.power ? engine.peakHz() : 0;
   const hz = f ? Math.round(f / 10) * 10 + ' Гц' : '';
   const ro = $('roHz');
   if (ro.textContent !== hz) ro.textContent = hz;
+  // уровень на выходе — полоска под дисплеем
+  let lvl = 0;
+  if (state.power && engine.analyser) {
+    const d = meterBuf || (meterBuf = new Float32Array(engine.analyser.fftSize));
+    engine.analyser.getFloatTimeDomainData(d);
+    let sum = 0; for (let i = 0; i < d.length; i += 4) sum += d[i] * d[i];
+    lvl = Math.min(1, Math.sqrt(sum / (d.length / 4)) * 1.35);
+  }
+  meterVal = Math.max(lvl, meterVal * 0.9);
+  const w = Math.round(meterVal * 100) + '%';
+  if (roMeter.style.width !== w) roMeter.style.width = w;
   if (engine.micAnalyser && $('settings').open) {
     const m = new Float32Array(engine.micAnalyser.fftSize);
     engine.micAnalyser.getFloatTimeDomainData(m);
@@ -436,7 +447,7 @@ sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.close(); 
 
 // варианты звуков
 const variantsBox = $('variants');
-const VAR_TITLE = { yelp: 'Тон YELP', man: 'MAN на STANDBY / RADIO', horn: 'Кнопка HORN' };
+const VAR_TITLE = { yelp: 'Тон YELP', man: 'MAN на STANDBY и RADIO', horn: 'Кнопка HORN' };
 for (const kind of Object.keys(VARIANTS)) {
   const saved = state.variant[kind];
   if (VARIANTS[kind].some((v) => v.id === saved)) engine.opts.variant[kind] = saved;
@@ -445,6 +456,7 @@ for (const kind of Object.keys(VARIANTS)) {
   row.innerHTML = `<span>${VAR_TITLE[kind]}</span>`;
   const seg = document.createElement('div');
   seg.className = 'seg';
+  seg.style.gridTemplateColumns = `repeat(${VARIANTS[kind].length}, 1fr)`;
   for (const v of VARIANTS[kind]) {
     const b = document.createElement('button');
     b.type = 'button'; b.textContent = v.name; b.dataset.id = v.id;
@@ -463,7 +475,7 @@ for (const kind of Object.keys(VARIANTS)) {
 
 // звучание: чистый звук (по умолчанию) или куски видео как есть
 {
-  const SETS = [{ id: 'clean', name: 'Чистый, громкий' }, { id: 'rec', name: 'Запись с видео' }];
+  const SETS = [{ id: 'clean', name: 'Чистый' }, { id: 'rec', name: 'Запись с видео' }];
   const saved = store.get('soundSet', 'clean');
   engine.opts.set = SETS.some((x) => x.id === saved) ? saved : 'clean';
   const row = document.createElement('div');
@@ -487,22 +499,22 @@ for (const kind of Object.keys(VARIANTS)) {
   variantsBox.prepend(row);
 }
 
-const btnMic = $('btnMic');
+const optMic = $('optMic');
 function renderMic() {
-  btnMic.textContent = engine.micOn ? 'Микрофон включён — выключить' : 'Включить микрофон';
-  btnMic.classList.toggle('on', engine.micOn);
+  optMic.checked = engine.micOn;
+  $('micState').textContent = engine.micOn ? 'включён — держи PTT и говори' : 'выключен';
 }
 async function startMic(fromPtt) {
   try {
     await engine.start();
     await engine.enableMic();
-    flashStatus(fromPtt ? 'Микрофон готов — держи тангенту и говори' : 'Микрофон включён');
+    flashStatus(fromPtt ? 'Микрофон готов — держи PTT и говори' : 'Микрофон включён');
   } catch (err) {
     flashStatus('Нет доступа к микрофону: ' + (err.message || err.name), true);
   }
   renderMic(); render();
 }
-btnMic.addEventListener('click', () => {
+optMic.addEventListener('change', () => {
   if (engine.micOn) { engine.disableMic(); renderMic(); render(); }
   else startMic(false);
 });
@@ -541,14 +553,14 @@ const DB = {
 let pendingRadio = null;
 const radioInfo = (t) => { $('radioInfo').textContent = t; };
 async function useRadio(name, data) {
-  if (!engine.ready) { pendingRadio = { name, data }; state.radioName = name; radioInfo(`«${name}» — загрузится при включении.`); render(); return; }
+  if (!engine.ready) { pendingRadio = { name, data }; state.radioName = name; radioInfo(`«${name}» — загрузится при включении`); render(); return; }
   try {
     const dur = await engine.loadRadio(data);
     state.radioName = name;
-    radioInfo(`«${name}» · ${Math.floor(dur / 60)}:${String(Math.round(dur % 60)).padStart(2, '0')} · играет в положении RADIO по кругу.`);
+    radioInfo(`«${name}» · ${Math.floor(dur / 60)}:${String(Math.round(dur % 60)).padStart(2, '0')} · играет на RADIO по кругу`);
   } catch {
     state.radioName = null;
-    radioInfo('Не удалось прочитать файл. Попробуй MP3, M4A или WAV.');
+    radioInfo('не читается — попробуй MP3, M4A или WAV');
   }
   render();
 }
@@ -556,7 +568,7 @@ engine.onReady = () => { if (pendingRadio) { const p = pendingRadio; pendingRadi
 $('radioFile').addEventListener('change', async (e) => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
-  if (f.size > 40 * 1024 * 1024) { radioInfo('Файл больше 40 МБ — выбери покороче.'); return; }
+  if (f.size > 40 * 1024 * 1024) { radioInfo('больше 40 МБ — выбери покороче'); return; }
   const data = await f.arrayBuffer();
   DB.put('radio', { name: f.name, data }).catch(() => {});
   useRadio(f.name, data);
@@ -564,7 +576,7 @@ $('radioFile').addEventListener('change', async (e) => {
 $('btnRadioClear').addEventListener('click', () => {
   engine.clearRadio(); state.radioName = null; pendingRadio = null;
   DB.del('radio').catch(() => {});
-  radioInfo('Файл не выбран. Любой аудиофайл до 40 МБ — запоминается в телефоне.');
+  radioInfo('не выбран');
   sync();
 });
 DB.get('radio').then((r) => { if (r && r.data) useRadio(r.name, r.data); }).catch(() => {});
@@ -572,16 +584,20 @@ DB.get('radio').then((r) => { if (r && r.data) useRadio(r.name, r.data); }).catc
 // ---------------------------------------------------------------- офлайн
 async function setupOffline() {
   const info = $('offlineInfo');
-  if (!('serviceWorker' in navigator)) { info.textContent = 'Офлайн-режим не поддерживается этим браузером.'; return; }
+  if (!('serviceWorker' in navigator)) { info.textContent = 'Офлайн-режим не поддерживается этим браузером'; return; }
   try {
     const reg = await navigator.serviceWorker.register('sw.js');
     await navigator.serviceWorker.ready;
-    info.textContent = '✓ Готово без интернета.';
-    reg.addEventListener('updatefound', () => { info.textContent = 'Скачиваю обновление пульта…'; });
+    info.textContent = '✓ Работает без интернета';
+    reg.addEventListener('updatefound', () => { info.textContent = 'Скачиваю обновление…'; });
   } catch {
-    info.textContent = 'Офлайн-режим недоступен (нужен https).';
+    info.textContent = 'Офлайн-режим недоступен';
   }
 }
+
+// на телефоне клавиатура не нужна; «на экран Домой» — только если ещё не добавлен
+if (matchMedia('(pointer: coarse)').matches) $('keysHelp').hidden = true;
+if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) $('installCard').hidden = true;
 
 renderMic(); renderMicDb(); render();
 $('status').textContent = IDLE_HINT();
