@@ -6,3 +6,5 @@ Thumbs.db
 
 .vercel
 .env*
+.surge/
+CNAME
