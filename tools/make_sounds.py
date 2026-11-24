@@ -23,7 +23,6 @@ OUT = os.path.join(ROOT, 'sounds')
 CUTS = {
     'wail':   ('v3', 12.60, 17.05, 0.080),   # один полный цикл 1120 → 1767 → 1126 Гц (поверх держали HORN — убираем)
     'yelp':   ('v4', 20.45, 21.10, 0.012),   # два цикла 520 ↔ 1775 Гц
-    'phaser': ('v4', 7.62, 8.10, 0.010),     # ~10 циклов 720 ↔ 1745 Гц
     'horn':   ('v3', 6.20, 6.62, 0.020),     # самый чистый HORN (без тона под ним), с началом нажатия
 }
 
@@ -156,8 +155,8 @@ def main():
         a0, b0 = int(t0 * SR) - pad, int(t1 * SR) + pad
         y = band(x[a0:b0], 250, 7500)
         if name == 'wail':
-            y = isolate(y, peak_track(y, 1000, 1950))
-        y = flatten(y, 0.85)
+            y = isolate(y, peak_track(y, 1000, 1950), bw=60)
+        y = flatten(y, 0.6)
         a, b, xf = pad, pad + int((t1 - t0) * SR), int(xfs * SR)
         loop_start = 0
         if name == 'horn':

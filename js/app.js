@@ -28,7 +28,7 @@ const state = {
   mode: store.get('mode', 3),
   alt: false,
   holds: { man: new Set(), horn: new Set(), ptt: new Set() },
-  volume: store.get('volume', 0.8),
+  volume: store.get('volume', 0.55),
   manStyle: store.get('manStyle', 'siren'),   // MAN на STANDBY / RADIO: ручная сирена или «Волк»
   source: store.get('source', 'rec'),          // звук: записи блока или синтез
   micDb: store.get('micDb', 18),
@@ -41,7 +41,7 @@ const state = {
   level: 0,
 };
 if (!(state.mode >= 0 && state.mode < MODES.length)) state.mode = 3;
-if (!(state.volume > 0.02)) state.volume = 0.8;
+if (!(state.volume > 0.02)) state.volume = 0.55;
 if (!['siren', 'wolf'].includes(state.manStyle)) state.manStyle = 'siren';
 if (!['rec', 'synth'].includes(state.source)) state.source = 'rec';
 engine.opts.volume = state.volume;
@@ -379,8 +379,8 @@ document.addEventListener('visibilitychange', () => {
 const volRot = $('volRot'), modeRot = $('modeRot');
 const MAN_CAP = {
   tone: () => `сменить на ${TONE_NAME[altTone()]}`,
-  pa: () => 'держи — разгон и трель',
-  manual: () => 'ручная сирена — держи',
+  pa: () => 'держи — «вау-вау»',
+  manual: () => 'держи — WAIL',
   wolf: () => '«Волк»',
 };
 // тон, на который переключит MAN
@@ -421,9 +421,9 @@ function render() {
     if (ptt && engine.micOn) { mode = 'PA · ЭФИР'; sub = 'говори — сирена заглушена'; }
     else if (horn) { mode = 'HORN'; sub = 'ревун'; }
     else if (SIREN_MODES.has(state.mode)) { mode = TONE_NAME[tone]; sub = state.alt ? `MAN · вместо ${TONE_NAME[altTone()]}` : 'воет сама'; }
-    else if (man && role === 'pa') { mode = 'MAN'; sub = 'разгон и трель'; }
+    else if (man && role === 'pa') { mode = 'MAN'; sub = '«вау-вау»'; }
     else if (man && role === 'wolf') { mode = 'ВОЛК'; sub = MODES[state.mode]; }
-    else if (man) { mode = 'MAN'; sub = 'ручная сирена'; }
+    else if (man) { mode = 'WAIL'; sub = 'MAN — пока держишь'; }
     else if (state.mode === 5) { mode = 'RADIO'; sub = state.radioName ? '♪ ' + state.radioName : 'файл не выбран — ⚙'; }
     else { mode = MODES[state.mode]; sub = state.mode === 4 ? 'громкая связь — PTT' : 'тишина'; }
   }

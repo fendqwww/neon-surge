@@ -12,17 +12,19 @@
   const PAT = {
     wail:   { lo: 1120, hi: 1770, up: 2.40,  down: 2.20,  smooth: 0.07,   a: 1097.5, b: 1791.9 }, // видео 3
     yelp:   { lo: 520,  hi: 1775, up: 0.160, down: 0.170, smooth: 0.004,  a: 486.7,  b: 1808.9 }, // видео 4
-    phaser: { lo: 720,  hi: 1745, up: 0.022, down: 0.028, smooth: 0.0012, a: 664.5,  b: 1804.5 }, // видео 4
+    phaser: { lo: 580,  hi: 1720, up: 0.046, down: 0.049, smooth: 0.0025, a: 509.7,  b: 1791.5 }, // ~10.5 раза в секунду
     hilo:   { hi: 1100, lo: 670, half: 0.545, smooth: 0.002 },                                     // паспорт
   };
   // HORN (для синтеза): тон пробегает 600 → 1650 Гц 54 раза в секунду (видео 1–4, период 18.3 мс)
   const HORN = { lo: 600, hi: 1650, rate: 54.4, rise: 0.3 };
-  // MAN: разгон ~4800 Гц/с до ~1480 Гц, отпустил — спад по экспоненте (τ ≈ 0.8 с), ниже ~300 Гц глохнет (видео 4)
-  const MAN = { start: 420, max: 1480, rise: 4800, tau: 0.8, cut: 300, spin: 1430, burst: 1000 };
+  // MAN на PA: разгон до ~1150 Гц (выше — писк), отпустил — спад по экспоненте (τ ≈ 0.8 с), ниже ~300 Гц глохнет (видео 4)
+  const MAN = { start: 420, max: 1150, rise: 4000, tau: 0.8, cut: 300 };
+  // MAN на PA — прерывистый «вау-вау»: 4.5 → 12 раз в секунду, ускорение 5 /с², звук 80 % такта
+  const PA = { from: 4.5, to: 12, acc: 5, duty: 0.8 };
 
   const T = { OFF: 0, WAIL: 1, YELP: 2, HILO: 3, PHASER: 4 };
   const TONE_PAT = { 1: 'wail', 2: 'yelp', 3: 'hilo', 4: 'phaser' };
-  const LOOPS = ['wail', 'yelp', 'phaser'];
+  const LOOPS = ['wail', 'yelp']; // PHASER, HI-LO и MAN — из ровного тона блока по контуру
 
   // тембр синтеза: обертоны как на записи (верх мягкий, без писка)
   const TIMBRE = [1, 0.02, 0.035, 0, 0.01];
@@ -61,8 +63,8 @@
       // общий генератор частоты (и для синтеза, и чтобы знать высоту записи)
       this.ph = 0; this.f = 0; this.tf = 0; this.f1 = 0; this.dir = 1;
       this.mode = 'idle'; this.pat = null; this.patName = '';
-      this.hiloT = 0; this.mf = 0; this.trill = false; this.amp = 0;
-      this.wasFalling = false;
+      this.hiloT = 0; this.mf = 0; this.amp = 0;
+      this.paT = 0; this.paGate = 0; this.paWas = false;
       // голоса записей
       this.v = {};
       for (const n of LOOPS.concat(['tone'])) this.v[n] = { pos: 0, g: 0 };
@@ -83,7 +85,7 @@
 
     get useRec() {
       const r = this.rec;
-      return this.source === 'rec' && !!(r.wail && r.yelp && r.phaser && r.tone);
+      return this.source === 'rec' && !!(r.wail && r.yelp && r.tone);
     }
 
     message(m) {
@@ -104,7 +106,7 @@
       else if (m.type === 'reset') this.reset();
     }
 
-    reset() { this.mode = 'idle'; this.mf = 0; this.trill = false; this.wolfPos = -1; }
+    reset() { this.mode = 'idle'; this.mf = 0; this.wolfPos = -1; }
 
     // частота записи в текущей точке (по замеру, шаг 20 мс)
     trackF(name, pos) {
@@ -143,37 +145,18 @@
     control() {
       const s = this.s;
       const silent = this.amp < 0.02;
-      if (!s.power) { if (this.mode !== 'idle') this.reset(); this.trill = false; return 0; }
-      if (s.tone) {
-        const name = TONE_PAT[s.tone];
+      if (!s.power) { if (this.mode !== 'idle') this.reset(); return 0; }
+      // HI-LO / YELP / WAIL воют сами; на STANDBY и RADIO, пока держишь MAN, — WAIL
+      const name = s.tone ? TONE_PAT[s.tone] : s.man === 'manual' && s.manHeld ? 'wail' : null;
+      if (name) {
         if (this.mode !== 'pat' || this.patName !== name) this.enterPat(name, silent || this.mode === 'idle');
-        this.trill = false;
         return 1;
       }
-      if (s.man === 'pa') {
-        if (s.manHeld) {
-          if (!this.trill) {
-            if (this.mode !== 'manual') { this.mf = silent ? 0 : this.f; this.mode = 'manual'; }
-            // во время спада нажатие сразу даёт всплеск трели (видео 4, 13–14.6 с)
-            if (this.mf >= MAN.spin || (this.mf >= MAN.burst && this.wasFalling)) {
-              this.trill = true; this.enterPat('phaser', false); this.tf = this.f; this.dir = 1;
-              return 1;
-            }
-            this.wasFalling = false;
-            return 2;
-          }
-          if (this.mode !== 'pat') this.enterPat('phaser', false);
-          return 1;
-        }
-        if (this.trill || this.mode === 'pat') { this.mf = this.trill ? Math.max(this.f, MAN.spin) : this.f; this.trill = false; this.mode = 'manual'; }
-        this.wasFalling = true;
-        return 3;
-      }
-      // STANDBY / RADIO / PA без MAN: идущий тон плавно спадает с той высоты, где был
-      if (this.mode === 'pat') { this.mf = silent ? 0 : this.f; this.mode = 'manual'; }
-      if (this.mode === 'idle') this.mode = 'manual';
-      this.trill = false;
-      if (s.man === 'manual' && s.manHeld) return 2;
+      // отпустил / перевёл на STANDBY — тон плавно спадает с той высоты, где был
+      if (this.mode === 'pat') { this.mf = silent ? 0 : this.f; }
+      this.mode = 'manual';
+      // PA: держишь MAN — разгон прерывистым «вау-вау»
+      if (s.man === 'pa' && s.manHeld) return 2;
       return 3;
     }
 
@@ -186,11 +169,17 @@
       if (hornT && !this.hornWas) { this.hph = 0; this.hornPos = 0; }
       this.hornWas = !!hornT;
       const decay = Math.exp(-dt / MAN.tau);
+      const paOn = how === 2 && s.man === 'pa';
+      if (paOn && !this.paWas) this.paT = 0;
+      this.paWas = paOn;
+      const paEdge = 1 / (0.001 * sr);
+      const paRamp = (PA.to - PA.from) / PA.acc;
       const ks = how === 1 && this.pat ? 1 - Math.exp(-dt / this.pat.smooth) : 0;
 
       // какая запись нужна сейчас
-      const loopName = rec && how === 1 && this.patName !== 'hilo' ? this.patName : null;
-      const toneOn = rec && (how === 2 || how === 3 || (how === 1 && this.patName === 'hilo'));
+      const isLoop = LOOPS.indexOf(this.patName) >= 0;
+      const loopName = rec && how === 1 && isLoop ? this.patName : null;
+      const toneOn = rec && (how === 2 || how === 3 || (how === 1 && !isLoop));
       if (loopName !== this.want) {
         if (loopName) {
           const dirS = this.f >= this.fPrev ? 1 : -1;
@@ -240,11 +229,20 @@
           if (this.mf < MAN.cut * 0.9) this.mf = 0;
         }
         this.amp += (ampT - this.amp) * (ampT > this.amp ? this.kAmp : this.kAmpOff);
+        // такт «вау-вау» на PA (по сэмплам, как на образце: края 1 мс, без щелчков)
+        let gateT = 1;
+        if (paOn) {
+          this.paT += dt;
+          const r = Math.min(this.paT, paRamp);
+          const cyc = PA.from * r + 0.5 * PA.acc * r * r + PA.to * Math.max(0, this.paT - paRamp);
+          gateT = cyc - Math.floor(cyc) < PA.duty ? 1 : 0;
+        }
+        this.paGate += Math.max(-paEdge, Math.min(paEdge, gateT - this.paGate));
 
         let y = 0;
         if (rec) {
           // записи: перекрёстный переход между WAIL / YELP / PHASER и ровным тоном (MAN, HI-LO)
-          for (let k = 0; k < 3; k++) {
+          for (let k = 0; k < LOOPS.length; k++) {
             const name = LOOPS[k], v = V[name], r = R[name];
             const t = name === loopName ? 1 : 0;
             if (v.g !== t) v.g = t > v.g ? Math.min(t, v.g + this.kX) : Math.max(t, v.g - this.kX);
@@ -260,11 +258,11 @@
             toneV.pos += this.f / tone.hz;
             while (toneV.pos >= tone.pcm.length) toneV.pos -= tone.pcm.length;
           }
-          y *= this.amp;
+          y *= this.amp * this.paGate;
         } else if (this.amp > 1e-5) {
           this.ph += this.f * dt; this.ph -= Math.floor(this.ph);
           const x = this.ph * TBL, j = x | 0, fr = x - j;
-          y = (tbl[j] + (tbl[j + 1] - tbl[j]) * fr) * this.amp * OUT_SYN;
+          y = (tbl[j] + (tbl[j + 1] - tbl[j]) * fr) * this.amp * this.paGate * OUT_SYN;
         }
 
         // ---- HORN: пока держишь, тон уходит под него, но продолжает идти

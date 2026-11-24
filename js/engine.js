@@ -24,7 +24,7 @@ export class Engine {
     this.ready = false;
     this.node = null;
     this.state = { power: false, tone: 0, man: 'off', manHeld: false, horn: false, mute: false, radio: false };
-    this.opts = { volume: 0.8, micDb: 18, source: 'rec' };
+    this.opts = { volume: 0.55, micDb: 18, source: 'rec' };
     this.hz = 0;          // текущая частота тона (для дисплея)
     this.horning = false;
     this.wolfing = false;
@@ -85,6 +85,11 @@ export class Engine {
     this.master.connect(this.volume).connect(limiter).connect(this.analyser).connect(ctx.destination);
     this.radioGate = ctx.createGain(); this.radioGate.gain.value = 0;
     this.radioGate.connect(this.master);
+    // тон сирены: телефонный динамик сильнее всего «орёт» около 2 кГц — там, где вой упирается в верх.
+    // На видео верх тоже на 4–8 дБ тише середины (рупор и микрофон). Мягко убираем крик и добавляем «тела».
+    const bq = (type, f, q, g) => { const b = ctx.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.gain.value = g; return b; };
+    this.toneIn = bq('peaking', 1900, 0.9, -5);
+    this.toneIn.connect(bq('lowshelf', 650, 0.7, 2.5)).connect(bq('highshelf', 4200, 0.7, -3)).connect(this.master);
   }
 
   async _start() {
@@ -116,7 +121,7 @@ export class Engine {
       };
       this.send = (m) => syn.message(m);
     }
-    node.connect(this.master);
+    node.connect(this.toneIn);
     this.node = node;
     // пульт включается только когда записи блока уже загружены — иначе первые секунды
     // звучал бы запасной синтез (писк), а потом звук «перескакивал» на записи
@@ -155,10 +160,10 @@ export class Engine {
     return new Float32Array(buf.getChannelData(0));
   }
 
-  // записи блока: WAIL, YELP, PHASER, HORN, ровный тон (MAN и HI-LO) и «Волк»
+  // записи блока: WAIL, YELP, HORN, ровный тон (из него PHASER, HI-LO и MAN) и «Волк»
   async loadSounds() {
     const meta = await (await this.fetchOk('sounds/meta.json')).json();
-    const names = ['wail', 'yelp', 'phaser', 'horn', 'tone'];
+    const names = ['wail', 'yelp', 'horn', 'tone'];
     let ok = 0;
     await Promise.all(names.map(async (name) => {
       try {
