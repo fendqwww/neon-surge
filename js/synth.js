@@ -1,294 +1,163 @@
-// HAZARD 7007 — звук блока.
-// Играют сами записи с видео настоящего Hazard 7007 (sounds/*.wav — бесшовные петли).
-// Здесь — «мозги» пульта: какой звук звучит, с какой высоты, плавные переходы, ручная сирена, HORN поверх.
-// Если записи не загрузились (или в ⚙ выбран «Синтез») — те же тоны генерируются по замерам с видео.
-// Один файл работает и в AudioWorklet (звуковой поток), и в обычном окне (запасной вариант для старых iOS).
+// HAZARD 7007 — звук пульта.
+// Схема как у пульта-образца, который звучит правильно:
+//  • тоны сирены — непрерывные, без петель и склеек (генерируются на лету, поэтому нигде нет «обрыва»);
+//  • в каждый момент звучит один голос; смена голоса — перекрёстный переход 3 мс;
+//  • приоритет: PTT → HORN → сирена; при смене режима все голоса начинают с начала;
+//  • HORN — запись с видео 3 (с началом нажатия), MAN на PA — ровный тон блока с видео 1, «Волк» — видео 2.
+// Один файл работает и в AudioWorklet, и в обычном окне (запасной вариант для старых iOS).
 (function (root) {
   'use strict';
 
-  // ---------------------------------------------------------------- замеры с видео
-  // треугольный «вой»: lo ↔ hi, up / down — время подъёма и спада (с), smooth — скругление углов (с);
-  // a / b — внутренние границы треугольника: после скругления крайние частоты ровно lo / hi
-  const PAT = {
-    wail:   { lo: 1120, hi: 1770, up: 2.40,  down: 2.20,  smooth: 0.07,   a: 1097.5, b: 1791.9 }, // видео 3
-    yelp:   { lo: 520,  hi: 1775, up: 0.160, down: 0.170, smooth: 0.004,  a: 486.7,  b: 1808.9 }, // видео 4
-    phaser: { lo: 580,  hi: 1720, up: 0.046, down: 0.049, smooth: 0.0025, a: 509.7,  b: 1791.5 }, // ~10.5 раза в секунду
-    hilo:   { hi: 1100, lo: 670, half: 0.545, smooth: 0.002 },                                     // паспорт
+  // контуры тонов (как у образца; на видео блока — те же диапазоны)
+  const TRI = {
+    wail:   { lo: 1098, hi: 1799, period: 3.02 },   // WAIL: вверх-вниз за 3 с
+    yelp:   { lo: 523,  hi: 1770, period: 0.334 },  // YELP: ~3 раза в секунду
+    pulsar: { lo: 570,  hi: 1720, period: 0.0947 }, // PHASER: ~10.5 раза в секунду
   };
-  // HORN (для синтеза): тон пробегает 600 → 1650 Гц 54 раза в секунду (видео 1–4, период 18.3 мс)
-  const HORN = { lo: 600, hi: 1650, rate: 54.4, rise: 0.3 };
-  // MAN на PA: разгон до ~1150 Гц (выше — писк), отпустил — спад по экспоненте (τ ≈ 0.8 с), ниже ~300 Гц глохнет (видео 4)
-  const MAN = { start: 420, max: 1150, rise: 4000, tau: 0.8, cut: 300 };
-  // MAN на PA — прерывистый «вау-вау»: 4.5 → 12 раз в секунду, ускорение 5 /с², звук 80 % такта
-  const PA = { from: 4.5, to: 12, acc: 5, duty: 0.8 };
+  const HILO = { a: 670, b: 1098, half: 0.415 };    // HI-LO: 670 / 1098 Гц
+  // MAN на PA: прерывистый звук 4.5 → 12 раз в секунду, ускорение 5 /с², звук 80 % такта, края 1 мс
+  const PA = { from: 4.5, to: 12, acc: 5, duty: 0.8, f0: 430, f1: 1150, rise: 0.35 };
 
+  // голоса: 1 HI-LO, 2 YELP, 3 WAIL, 4 PHASER, 5 HORN, 6 PA
+  const V = { OFF: 0, HILO: 1, YELP: 2, WAIL: 3, PULSAR: 4, HORN: 5, PA: 6 };
   const T = { OFF: 0, WAIL: 1, YELP: 2, HILO: 3, PHASER: 4 };
-  const TONE_PAT = { 1: 'wail', 2: 'yelp', 3: 'hilo', 4: 'phaser' };
-  const LOOPS = ['wail', 'yelp', 'phaser']; // HI-LO и MAN — из ровного тона блока по контуру
+  const TONE_V = { 1: V.WAIL, 2: V.YELP, 3: V.HILO, 4: V.PULSAR };
 
-  // тембр синтеза: обертоны как на записи (верх мягкий, без писка)
-  const TIMBRE = [1, 0.02, 0.035, 0, 0.01];
+  // тембр тона: обертоны как у образца (2-й −37 дБ, 3-й −20 дБ, 5-й −31 дБ)
   const TBL = 2048;
-  function table(h) {
-    const t = new Float32Array(TBL + 1);
-    let peak = 0;
+  const WAVE = (() => {
+    const h = [1, 0.014, 0.094, 0, 0.028];
+    const t = new Float32Array(TBL + 1); let peak = 0;
     for (let i = 0; i < TBL; i++) {
-      const x = (i / TBL) * Math.PI * 2;
-      let v = 0;
+      const x = (i / TBL) * Math.PI * 2; let v = 0;
       for (let k = 0; k < h.length; k++) if (h[k]) v += h[k] * Math.sin(x * (k + 1));
       t[i] = v; peak = Math.max(peak, Math.abs(v));
     }
     for (let i = 0; i < TBL; i++) t[i] /= peak;
     t[TBL] = t[0];
     return t;
-  }
-  const OUT_SYN = 0.9;
+  })();
+  const LEVEL = 0.975; // каждый голос — почти полная шкала, громкость задаёт ручка
 
-  // чтение записи с дробной позицией (линейная интерполяция) и петлёй [ls, len)
   function read(pcm, pos) {
     const i = pos | 0, fr = pos - i;
     const a = pcm[i], b = i + 1 < pcm.length ? pcm[i + 1] : a;
     return a + (b - a) * fr;
   }
-  const eq = (g) => Math.sin(g * Math.PI / 2); // равная мощность при перекрёстном переходе
 
   class HazardSynth {
     constructor(sr) {
       this.sr = sr;
-      this.s = { power: false, tone: 0, man: 'off', manHeld: false, horn: false, mute: false };
-      this.source = 'rec';
-      this.tbl = table(TIMBRE);
-      this.hornTbl = table([1, 0.02, 0.05]);
-      this.rec = {};           // name → { pcm, ls, track, stepS, hz }
-      // общий генератор частоты (и для синтеза, и чтобы знать высоту записи)
-      this.ph = 0; this.f = 0; this.tf = 0; this.f1 = 0; this.dir = 1;
-      this.mode = 'idle'; this.pat = null; this.patName = '';
-      this.hiloT = 0; this.mf = 0; this.amp = 0;
-      this.paT = 0; this.paGate = 0; this.paWas = false;
-      // голоса записей
-      this.v = {};
-      for (const n of LOOPS.concat(['tone'])) this.v[n] = { pos: 0, g: 0 };
-      this.want = null; this.fPrev = 0;
-      // HORN
-      this.hg = 0; this.hph = 0; this.hc = 0; this.hornWas = false; this.hornPos = 0;
-      // «Волк»
+      this.s = { power: false, mode: 3, tone: 0, man: 'off', manHeld: false, horn: false, mute: false };
+      this.rec = {};
+      this.gain = new Float64Array(8);   // громкость каждого голоса (переход 3 мс)
+      this.t = new Float64Array(8);      // время внутри контура каждого голоса
+      this.ph = new Float64Array(8);     // фаза генератора каждого голоса
+      this.hornPos = 0; this.paPos = 0; this.paT = 0; this.paGate = 0;
       this.wolf = null; this.wolfPos = -1; this.wolfGain = 1;
       this.gm = 1;
-      const k = (sec) => 1 - Math.exp(-1 / (sec * sr));
-      this.kAmp = k(0.003); this.kAmpOff = k(0.006);
-      this.kHornOn = k(0.002); this.kHornOff = k(0.015);
-      this.kMute = k(0.004); this.kMan = k(0.004);
-      this.kX = 1 / (0.035 * sr); // перекрёстный переход между записями — 35 мс
-      this.lnHorn = Math.log(HORN.hi / HORN.lo);
-      this.statN = 0; this.statPeak = 0; this.onStat = null;
-    }
-
-    get useRec() {
-      const r = this.rec;
-      return this.source === 'rec' && !!(r.wail && r.yelp && r.phaser && r.tone);
+      this.lastMode = -1; this.lastPower = false; this.hornWas = false; this.paWas = false;
+      this.fade = 1 / (0.003 * sr);
+      this.edge = 1 / (0.001 * sr);
+      this.f = 0; this.statN = 0; this.statPeak = 0; this.onStat = null;
     }
 
     message(m) {
       if (!m) return;
       if (m.type === 'state') Object.assign(this.s, m.s);
-      else if (m.type === 'source') this.source = m.id === 'synth' ? 'synth' : 'rec';
       else if (m.type === 'sample') {
-        this.rec[m.name] = {
-          pcm: m.pcm, ls: Math.round((m.loopStart || 0) * this.sr),
-          track: m.track || null, stepS: (m.step || 0.02) * this.sr, hz: m.hz || 0,
-        };
+        let peak = 0; for (let i = 0; i < m.pcm.length; i++) peak = Math.max(peak, Math.abs(m.pcm[i]));
+        this.rec[m.name] = { pcm: m.pcm, ls: Math.round((m.loopStart || 0) * this.sr), hz: m.hz || 0, k: peak > 0 ? LEVEL / peak : 1 };
       } else if (m.type === 'wolfData') {
-        const pcm = m.pcm; let peak = 0;
-        for (let i = 0; i < pcm.length; i++) peak = Math.max(peak, Math.abs(pcm[i]));
-        this.wolf = pcm; this.wolfGain = peak > 0 ? 0.94 / peak : 1;
+        let peak = 0; for (let i = 0; i < m.pcm.length; i++) peak = Math.max(peak, Math.abs(m.pcm[i]));
+        this.wolf = m.pcm; this.wolfGain = peak > 0 ? LEVEL / peak : 1;
       } else if (m.type === 'wolf') { if (this.wolf) this.wolfPos = 0; }
       else if (m.type === 'wolfStop') this.wolfPos = -1;
-      else if (m.type === 'reset') this.reset();
+      else if (m.type === 'reset') this.resetAll();
     }
 
-    reset() { this.mode = 'idle'; this.mf = 0; this.wolfPos = -1; }
+    // фазы не сбрасываем (иначе щелчок у затухающего голоса); контур голоса начинается заново, когда он затих
+    resetAll() { this.wolfPos = -1; }
 
-    // частота записи в текущей точке (по замеру, шаг 20 мс)
-    trackF(name, pos) {
-      const r = this.rec[name], t = r.track;
-      if (!t) return this.f;
-      const x = pos / r.stepS, i = Math.min(t.length - 1, x | 0), j = (i + 1) % t.length;
-      return t[i] + (t[j] - t[i]) * (x - i);
-    }
-
-    // с какого места записи войти, чтобы высота совпала с текущей и шла в ту же сторону
-    findPos(name, f, dir) {
-      const r = this.rec[name], t = r.track;
-      if (!t) return 0;
-      let best = 0, cost = 1e9;
-      for (let i = 0; i < t.length; i++) {
-        const d = t[(i + 1) % t.length] - t[i];
-        const c = Math.abs(t[i] - f) + ((d >= 0 ? 1 : -1) !== dir ? 250 : 0);
-        if (c < cost) { cost = c; best = i; }
-      }
-      return best * r.stepS;
-    }
-
-    enterPat(name, fromSilence) {
-      const p = PAT[name];
-      this.pat = p; this.patName = name;
-      if (name === 'hilo') {
-        this.hiloT = 0; this.tf = p.hi;
-        if (fromSilence) this.f = this.f1 = p.hi;
-      } else if (fromSilence) {
-        this.tf = this.f = this.f1 = p.lo; this.dir = 1;
-      } else { this.tf = this.f; this.f1 = this.f; }
-      this.mode = 'pat';
-    }
-
-    // логика пульта — раз в блок (128 сэмплов ≈ 3 мс). 0 — тишина, 1 — тон, 2 — разгон MAN, 3 — спад
-    control() {
+    // какой голос звучит (как у образца)
+    target() {
       const s = this.s;
-      const silent = this.amp < 0.02;
-      if (!s.power) { if (this.mode !== 'idle') this.reset(); return 0; }
-      // HI-LO / YELP / WAIL воют сами; на STANDBY и RADIO, пока держишь MAN, — WAIL
-      const name = s.tone ? TONE_PAT[s.tone] : s.man === 'manual' && s.manHeld ? 'wail' : null;
-      if (name) {
-        if (this.mode !== 'pat' || this.patName !== name) this.enterPat(name, silent || this.mode === 'idle');
-        return 1;
-      }
-      // отпустил / перевёл на STANDBY — тон плавно спадает с той высоты, где был
-      if (this.mode === 'pat') { this.mf = silent ? 0 : this.f; }
-      this.mode = 'manual';
-      // PA: держишь MAN — разгон прерывистым «вау-вау»
-      if (s.man === 'pa' && s.manHeld) return 2;
-      return 3;
+      if (!s.power || s.mute) return V.OFF;
+      if (s.horn) return V.HORN;
+      if (s.tone) return TONE_V[s.tone];
+      if (s.manHeld && s.man === 'manual') return V.WAIL;  // STANDBY / RADIO: пока держишь MAN — WAIL
+      if (s.manHeld && s.man === 'pa') return V.PA;        // PA: пока держишь MAN — прерывистый тон
+      return V.OFF;
+    }
+
+    // частота тона в момент t
+    freq(v, t) {
+      if (v === V.HILO) return (t % (2 * HILO.half)) < HILO.half ? HILO.a : HILO.b;
+      const p = v === V.WAIL ? TRI.wail : v === V.YELP ? TRI.yelp : TRI.pulsar;
+      const u = (t % p.period) / p.period;
+      return p.lo + (p.hi - p.lo) * (u < 0.5 ? u * 2 : 2 - u * 2);
     }
 
     render(out) {
-      const n = out.length, sr = this.sr, s = this.s, dt = 1 / sr;
-      const how = this.control();
-      const rec = this.useRec;
-      const muteT = s.mute || !s.power ? 0 : 1;
-      const hornT = s.power && s.horn && !s.mute ? 1 : 0;
-      if (hornT && !this.hornWas) { this.hph = 0; this.hornPos = 0; }
-      this.hornWas = !!hornT;
-      const decay = Math.exp(-dt / MAN.tau);
-      const paOn = how === 2 && s.man === 'pa';
+      const n = out.length, sr = this.sr, dt = 1 / sr, s = this.s;
+      // смена режима или питания — все голоса с начала (как у образца)
+      if (s.mode !== this.lastMode || s.power !== this.lastPower) { if (!s.power) this.resetAll(); this.lastMode = s.mode; this.lastPower = s.power; }
+      const tgt = this.target();
+      if (s.horn && !this.hornWas) this.hornPos = 0;   // каждое нажатие HORN — с начала записи
+      this.hornWas = !!s.horn;
+      const paOn = tgt === V.PA;
       if (paOn && !this.paWas) this.paT = 0;
       this.paWas = paOn;
-      const paEdge = 1 / (0.001 * sr);
-      const paRamp = (PA.to - PA.from) / PA.acc;
-      const ks = how === 1 && this.pat ? 1 - Math.exp(-dt / this.pat.smooth) : 0;
-
-      // какая запись нужна сейчас
-      const isLoop = LOOPS.indexOf(this.patName) >= 0;
-      const loopName = rec && how === 1 && isLoop ? this.patName : null;
-      const toneOn = rec && (how === 2 || how === 3 || (how === 1 && !isLoop));
-      if (loopName !== this.want) {
-        if (loopName) {
-          const dirS = this.f >= this.fPrev ? 1 : -1;
-          this.v[loopName].pos = this.amp < 0.02 || this.v[loopName].g > 0.5 ? (this.amp < 0.02 ? 0 : this.v[loopName].pos)
-            : this.findPos(loopName, this.f, dirS);
-        }
-        this.want = loopName;
-      }
-      this.fPrev = this.f;
-
-      const tbl = this.tbl, htbl = this.hornTbl, R = this.rec, V = this.v;
-      const tone = R.tone, toneV = V.tone, hornR = R.horn;
+      const R = this.rec, horn = R.horn, tone = R.tone;
+      const ramp = (PA.to - PA.from) / PA.acc;
       let peak = 0;
 
       for (let i = 0; i < n; i++) {
-        // ---- высота и громкость сирены
-        let ampT = 0;
-        if (how === 1) {
-          if (loopName) {
-            this.f = this.trackF(loopName, V[loopName].pos);
-          } else {
-            const p = this.pat;
-            if (this.patName === 'hilo') {
-              this.hiloT += dt;
-              if (this.hiloT >= p.half) { this.hiloT -= p.half; this.tf = this.tf === p.hi ? p.lo : p.hi; }
-            } else if (this.dir > 0) {
-              this.tf += (p.b - p.a) / p.up * dt;
-              if (this.tf >= p.b) { this.tf = p.b; this.dir = -1; }
-            } else {
-              this.tf -= (p.b - p.a) / p.down * dt;
-              if (this.tf <= p.a) { this.tf = p.a; this.dir = 1; }
-            }
-            this.f1 += (this.tf - this.f1) * ks;
-            this.f += (this.f1 - this.f) * ks;
-          }
-          ampT = 1;
-        } else if (how === 2) {
-          if (this.mf < MAN.start) this.mf = MAN.start;
-          const room = (MAN.max - this.mf) / 80;
-          this.mf = Math.min(MAN.max, this.mf + MAN.rise * dt * Math.max(0, Math.min(1, room)));
-          this.f += (this.mf - this.f) * this.kMan;
-          ampT = 1;
-        } else if (how === 3 && this.mf > 0) {
-          this.mf *= decay;
-          this.f += (this.mf - this.f) * this.kMan;
-          ampT = Math.max(0, Math.min(1, (this.mf - MAN.cut) / 180));
-          if (this.mf < MAN.cut * 0.9) this.mf = 0;
-        }
-        this.amp += (ampT - this.amp) * (ampT > this.amp ? this.kAmp : this.kAmpOff);
-        // такт «вау-вау» на PA (по сэмплам, как на образце: края 1 мс, без щелчков)
-        let gateT = 1;
-        if (paOn) {
-          this.paT += dt;
-          const r = Math.min(this.paT, paRamp);
-          const cyc = PA.from * r + 0.5 * PA.acc * r * r + PA.to * Math.max(0, this.paT - paRamp);
-          gateT = cyc - Math.floor(cyc) < PA.duty ? 1 : 0;
-        }
-        this.paGate += Math.max(-paEdge, Math.min(paEdge, gateT - this.paGate));
-
         let y = 0;
-        if (rec) {
-          // записи: перекрёстный переход между WAIL / YELP / PHASER и ровным тоном (MAN, HI-LO)
-          for (let k = 0; k < LOOPS.length; k++) {
-            const name = LOOPS[k], v = V[name], r = R[name];
-            const t = name === loopName ? 1 : 0;
-            if (v.g !== t) v.g = t > v.g ? Math.min(t, v.g + this.kX) : Math.max(t, v.g - this.kX);
-            if (v.g > 0) {
-              y += read(r.pcm, v.pos) * eq(v.g);
-              v.pos += 1; if (v.pos >= r.pcm.length) v.pos = r.ls + (v.pos - r.pcm.length);
+        for (let v = 1; v <= 6; v++) {
+          const g = this.gain[v], want = v === tgt ? 1 : 0;
+          if (g !== want) this.gain[v] = want > g ? Math.min(1, g + this.fade) : Math.max(0, g - this.fade);
+          if (this.gain[v] <= 0) { this.t[v] = 0; continue; }
+          let x = 0;
+          if (v <= 4) {
+            const f = this.freq(v, this.t[v]);
+            this.t[v] += dt;
+            this.ph[v] += f * dt; this.ph[v] -= Math.floor(this.ph[v]);
+            const p = this.ph[v] * TBL, j = p | 0, fr = p - j;
+            x = (WAVE[j] + (WAVE[j + 1] - WAVE[j]) * fr) * LEVEL;
+            if (v === tgt) this.f = f;
+          } else if (v === V.HORN) {
+            if (horn) {
+              x = read(horn.pcm, this.hornPos) * horn.k;
+              this.hornPos += 1; if (this.hornPos >= horn.pcm.length) this.hornPos = horn.ls + (this.hornPos - horn.pcm.length);
             }
-          }
-          const tt = toneOn ? 1 : 0;
-          if (toneV.g !== tt) toneV.g = tt > toneV.g ? Math.min(tt, toneV.g + this.kX) : Math.max(tt, toneV.g - this.kX);
-          if (toneV.g > 0) {
-            y += read(tone.pcm, toneV.pos) * eq(toneV.g);
-            toneV.pos += this.f / tone.hz;
-            while (toneV.pos >= tone.pcm.length) toneV.pos -= tone.pcm.length;
-          }
-          y *= this.amp * this.paGate;
-        } else if (this.amp > 1e-5) {
-          this.ph += this.f * dt; this.ph -= Math.floor(this.ph);
-          const x = this.ph * TBL, j = x | 0, fr = x - j;
-          y = (tbl[j] + (tbl[j + 1] - tbl[j]) * fr) * this.amp * this.paGate * OUT_SYN;
-        }
-
-        // ---- HORN: пока держишь, тон уходит под него, но продолжает идти
-        this.hg += (hornT - this.hg) * (hornT > this.hg ? this.kHornOn : this.kHornOff);
-        if (this.hg > 1e-5) {
-          let h;
-          if (rec && hornR) {
-            h = read(hornR.pcm, this.hornPos);
-            this.hornPos += 1; if (this.hornPos >= hornR.pcm.length) this.hornPos = hornR.ls + (this.hornPos - hornR.pcm.length);
           } else {
-            this.hph += HORN.rate * dt; if (this.hph >= 1) this.hph -= 1;
-            const u = this.hph < HORN.rise ? this.hph / HORN.rise : 1 - (this.hph - HORN.rise) / (1 - HORN.rise);
-            this.hc += HORN.lo * Math.exp(u * this.lnHorn) * dt; this.hc -= Math.floor(this.hc);
-            const x = this.hc * TBL, j = x | 0, fr = x - j;
-            h = (htbl[j] + (htbl[j + 1] - htbl[j]) * fr) * OUT_SYN;
+            // PA: разгон тона и такт «вау-вау»
+            this.paT += dt;
+            const u = Math.min(1, this.paT / PA.rise);
+            const f = PA.f0 + (PA.f1 - PA.f0) * (1 - (1 - u) * (1 - u));
+            const r = Math.min(this.paT, ramp);
+            const cyc = PA.from * r + 0.5 * PA.acc * r * r + PA.to * Math.max(0, this.paT - ramp);
+            const gt = cyc - Math.floor(cyc) < PA.duty ? 1 : 0;
+            this.paGate += Math.max(-this.edge, Math.min(this.edge, gt - this.paGate));
+            if (tone) {
+              x = read(tone.pcm, this.paPos) * tone.k;
+              this.paPos += f / tone.hz; while (this.paPos >= tone.pcm.length) this.paPos -= tone.pcm.length;
+            } else {
+              this.ph[6] += f * dt; this.ph[6] -= Math.floor(this.ph[6]);
+              x = Math.sin(this.ph[6] * 2 * Math.PI) * LEVEL;
+            }
+            x *= this.paGate;
+            this.f = f;
           }
-          y = y * (1 - this.hg) + h * this.hg;
+          y += x * this.gain[v];
         }
-
-        // ---- «Волк»
         if (this.wolfPos >= 0) {
           y += this.wolf[this.wolfPos] * this.wolfGain;
           if (++this.wolfPos >= this.wolf.length) this.wolfPos = -1;
         }
-
-        this.gm += (muteT - this.gm) * this.kMute;
+        const mt = s.power && !s.mute ? 1 : 0;
+        this.gm += Math.max(-this.fade, Math.min(this.fade, mt - this.gm));
         y *= this.gm;
         if (y > 0.98) y = 0.98; else if (y < -0.98) y = -0.98;
         out[i] = y;
@@ -298,23 +167,16 @@
       this.statPeak = Math.max(this.statPeak, peak);
       this.statN += n;
       if (this.statN >= sr / 25 && this.onStat) {
-        const sounding = this.amp * this.gm > 0.05 && s.power;
-        this.onStat({
-          type: 'stat', f: this.hg > 0.5 ? 0 : sounding ? Math.round(this.f) : 0,
-          horn: this.hg > 0.5, wolf: this.wolfPos >= 0, lvl: this.statPeak, rec,
-        });
+        const sounding = tgt !== V.OFF && tgt !== V.HORN;
+        this.onStat({ type: 'stat', f: sounding ? Math.round(this.f) : 0, horn: tgt === V.HORN, wolf: this.wolfPos >= 0, lvl: this.statPeak, rec: true });
         this.statN = 0; this.statPeak = 0;
       }
     }
   }
 
   HazardSynth.TONE = T;
-  HazardSynth.PAT = PAT;
-  HazardSynth.HORN = HORN;
-  HazardSynth.MAN = MAN;
   root.HazardSynth = HazardSynth;
 
-  // ---------------------------------------------------------------- звуковой поток (AudioWorklet)
   if (typeof registerProcessor === 'function' && typeof AudioWorkletProcessor !== 'undefined') {
     class HazardProcessor extends AudioWorkletProcessor {
       constructor() {

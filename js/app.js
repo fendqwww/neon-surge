@@ -28,7 +28,7 @@ const state = {
   mode: store.get('mode', 3),
   alt: false,
   holds: { man: new Set(), horn: new Set(), ptt: new Set() },
-  volume: store.get('volume', 0.55),
+  volume: store.get('volume2', 0.5),
   manStyle: store.get('manStyle', 'siren'),   // MAN на STANDBY / RADIO: WAIL или «Волк»
   source: store.get('source', 'rec'),          // звук: записи блока или синтез
   micDb: store.get('micDb', 18),
@@ -41,7 +41,7 @@ const state = {
   level: 0,
 };
 if (!(state.mode >= 0 && state.mode < MODES.length)) state.mode = 3;
-if (!(state.volume > 0.02)) state.volume = 0.55;
+if (!(state.volume > 0.02)) state.volume = 0.5;
 if (!['siren', 'wolf'].includes(state.manStyle)) state.manStyle = 'siren';
 if (!['rec', 'synth'].includes(state.source)) state.source = 'rec';
 engine.opts.volume = state.volume;
@@ -107,6 +107,7 @@ function sync() {
   const p = state.power, role = manRole();
   engine.set({
     power: p,
+    mode: state.mode,
     tone: currentTone(),
     man: !p || role === 'tone' ? 'off' : role,
     manHeld: p && held('man'),
@@ -239,7 +240,7 @@ function setVolume(v) {
   if (v === state.volume) return;
   if (Math.round(v * 10) !== Math.round(state.volume * 10)) haptic();
   state.volume = v;
-  store.set('volume', v);
+  store.set('volume2', v);
   engine.setVolume(v);
   render();
 }
@@ -249,7 +250,7 @@ async function setPower(on, vol) {
   if (on === state.power) return;
   if (on) {
     state.power = true;           // сразу — чтобы ручка не «дёргалась»
-    if (vol != null) { state.volume = vol; store.set('volume', vol); engine.setVolume(vol); }
+    if (vol != null) { state.volume = vol; store.set('volume2', vol); engine.setVolume(vol); }
     render();
     try { await engine.start(); } catch (err) {
       state.power = false; render();
@@ -524,10 +525,6 @@ function segRow(title, opts, value, onPick) {
   variantsBox.appendChild(row);
 }
 if (!['toggle', 'hold'].includes(state.manSiren)) state.manSiren = 'toggle';
-segRow('Звук', [{ id: 'rec', name: 'Запись с блока' }, { id: 'synth', name: 'Синтез' }], state.source, (v) => {
-  state.source = v.id; store.set('source', v.id); engine.setSource(v.id);
-  flashStatus(v.id === 'rec' ? 'звук — записи с видео блока' : 'звук — синтез по замерам');
-});
 segRow('MAN на HILO / YELP / WAIL', [{ id: 'toggle', name: 'Переключает' }, { id: 'hold', name: 'Пока держишь' }], state.manSiren, (v) => {
   state.manSiren = v.id; store.set('manSiren', v.id);
   state.alt = false; sync();

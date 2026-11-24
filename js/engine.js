@@ -5,7 +5,7 @@
 export const TONE = { OFF: 0, WAIL: 1, YELP: 2, HILO: 3, PHASER: 4 };
 
 function silentWavUrl() {
-  const rate = 8000, n = rate / 2, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const rate = 44100, n = rate * 3, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
   const w = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
   w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
   v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
@@ -24,7 +24,7 @@ export class Engine {
     this.ready = false;
     this.node = null;
     this.state = { power: false, tone: 0, man: 'off', manHeld: false, horn: false, mute: false, radio: false };
-    this.opts = { volume: 0.55, micDb: 18, source: 'rec' };
+    this.opts = { volume: 0.5, micDb: 18, source: 'rec' };
     this.hz = 0;          // текущая частота тона (для дисплея)
     this.horning = false;
     this.wolfing = false;
@@ -76,13 +76,11 @@ export class Engine {
     this.post = this.master; // сюда же идёт микрофон
     this.volume = ctx.createGain();
     this.volume.gain.value = this.curve(this.opts.volume);
-    const limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -0.3; limiter.knee.value = 0; limiter.ratio.value = 20;
-    limiter.attack.value = 0.001; limiter.release.value = 0.08;
     this.analyser = ctx.createAnalyser();
     this.analyser.fftSize = 2048;
     this.analyser.smoothingTimeConstant = 0.3;
-    this.master.connect(this.volume).connect(limiter).connect(this.analyser).connect(ctx.destination);
+    // без лимитера (как у образца): голоса не выше 0.975, громкость — линейная ручка
+    this.master.connect(this.volume).connect(this.analyser).connect(ctx.destination);
     this.radioGate = ctx.createGain(); this.radioGate.gain.value = 0;
     this.radioGate.connect(this.master);
     // тон сирены: телефонный динамик сильнее всего «орёт» около 2 кГц — там, где вой упирается в верх.
@@ -164,7 +162,7 @@ export class Engine {
   // записи блока: WAIL, YELP, HORN, ровный тон (из него PHASER, HI-LO и MAN) и «Волк»
   async loadSounds() {
     const meta = await (await this.fetchOk('sounds/meta.json')).json();
-    const names = ['wail', 'yelp', 'phaser', 'horn', 'tone'];
+    const names = ['horn', 'tone']; // тоны сирены генерируются на лету, из записей — HORN и ровный тон для PA
     let ok = 0;
     await Promise.all(names.map(async (name) => {
       try {
@@ -193,7 +191,7 @@ export class Engine {
 
   resume() { if (this.ctx) this.unlock(); }
 
-  curve(v) { return v <= 0 ? 0 : Math.pow(v, 1.6); }
+  curve(v) { return v <= 0 ? 0 : v; }
 
   ramp(param, value, time = 0.012) {
     const t = this.ctx.currentTime;
@@ -230,7 +228,7 @@ export class Engine {
     this.send({
       type: 'state',
       s: {
-        power: s.power, tone: s.tone, horn: s.horn, mute: s.mute,
+        power: s.power, mode: s.mode, tone: s.tone, horn: s.horn, mute: s.mute,
         man: s.man === 'wolf' ? 'off' : s.man, manHeld: s.manHeld,
       },
     });
