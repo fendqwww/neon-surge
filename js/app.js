@@ -536,6 +536,14 @@ function segRow(title, opts, value, onPick) {
   row.appendChild(seg);
   variantsBox.appendChild(row);
 }
+{
+  const out = store.get('output', 'media');
+  engine.useMedia = out !== 'direct';
+  segRow('Вывод звука', [{ id: 'media', name: 'Как видео' }, { id: 'direct', name: 'Напрямую' }], out, (v) => {
+    store.set('output', v.id); engine.setOutput(v.id);
+    flashStatus(v.id === 'media' ? 'звук как у видео — плотнее' : 'звук напрямую — без задержки');
+  });
+}
 segRow('MAN на STANDBY и RADIO', [{ id: 'siren', name: 'Разгон и трель' }, { id: 'wolf', name: '«Волк»' }], state.manStyle, (v) => {
   state.manStyle = v.id; store.set('manStyle', v.id); sync();
   flashStatus(v.id === 'wolf' ? 'MAN на STANDBY — «Волк»' : 'MAN на STANDBY — разгон и трель');

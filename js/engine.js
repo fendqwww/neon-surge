@@ -56,6 +56,7 @@ export class Engine {
         this.keepAlive.volume = 0.01;
       }
       if (this.keepAlive.paused) this.keepAlive.play().catch(() => {});
+      if (this.mediaEl && this.mediaEl.paused && this.useMedia !== false) this.mediaEl.play().catch(() => {});
     } catch { /* ignore */ }
     return this.running;
   }
@@ -80,7 +81,29 @@ export class Engine {
     this.analyser.fftSize = 2048;
     this.analyser.smoothingTimeConstant = 0.3;
     // без лимитера (как у образца): голоса не выше 0.975, громкость — линейная ручка
-    this.master.connect(this.volume).connect(this.analyser).connect(ctx.destination);
+    this.master.connect(this.volume).connect(this.analyser);
+    // Вывод. На iPhone звук из веб-аудио идёт «системным» путём — тонко, как пищалка.
+    // Видео (TikTok и любой плеер) iOS играет как медиа, с обработкой динамика: плотно и громко.
+    // Поэтому пускаем звук пульта через медиаплеер страницы (<audio> с потоком), как видео.
+    // Пока плеер не заиграл — звук идёт напрямую, чтобы не было тишины.
+    this.out = ctx.createGain();
+    this.analyser.connect(this.out);
+    this.direct = ctx.createGain();
+    this.out.connect(this.direct).connect(ctx.destination);
+    try {
+      if (ctx.createMediaStreamDestination && 'srcObject' in HTMLMediaElement.prototype) {
+        this.streamDest = ctx.createMediaStreamDestination();
+        this.out.connect(this.streamDest);
+        const el = document.createElement('audio');
+        el.setAttribute('playsinline', ''); el.autoplay = false;
+        el.srcObject = this.streamDest.stream;
+        el.addEventListener('playing', () => { this.mediaOut = true; this.ramp(this.direct.gain, 0, 0.03); });
+        el.addEventListener('pause', () => { this.mediaOut = false; this.ramp(this.direct.gain, 1, 0.03); });
+        el.style.display = 'none';
+        (document.body || document.documentElement).appendChild(el);
+        this.mediaEl = el;
+      }
+    } catch { this.mediaEl = null; }
     this.radioGate = ctx.createGain(); this.radioGate.gain.value = 0;
     this.radioGate.connect(this.master);
     // тон сирены: телефонный динамик сильнее всего «орёт» около 2 кГц — там, где вой упирается в верх.
@@ -205,6 +228,14 @@ export class Engine {
     if (this.ctx) this.ramp(this.volume.gain, this.curve(v), 0.05);
   }
 
+  // вывод: 'media' — через медиаплеер, как видео (плотнее); 'direct' — напрямую (меньше задержка)
+  setOutput(id) {
+    this.useMedia = id !== 'direct';
+    if (!this.mediaEl) return;
+    if (this.useMedia) this.mediaEl.play().catch(() => {});
+    else this.mediaEl.pause();
+  }
+
   // 'rec' — записи блока, 'synth' — генерация по замерам
   setSource(id) {
     this.opts.source = id;
@@ -258,7 +289,7 @@ export class Engine {
     const s = ctx.createBufferSource(); s.buffer = this.clickBuf;
     const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 1.2;
     const g = ctx.createGain(); g.gain.value = 1.2 * strength;
-    s.connect(bp).connect(g).connect(ctx.destination);
+    s.connect(bp).connect(g).connect(this.out);
     s.start(t);
   }
 
