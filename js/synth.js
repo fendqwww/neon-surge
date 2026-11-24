@@ -57,7 +57,6 @@
     target() {
       const s = this.s, R = this.rec;
       if (!s.power || s.mute) return V.OFF;
-      if (s.horn) return V.HORN;
       if (s.hold) {
         const sp = R.spin;
         if (sp && this.pos[V.SPIN] < sp.pcm.length - 0.012 * this.sr) return V.SPIN;
@@ -87,9 +86,10 @@
 
       for (let i = 0; i < n; i++) {
         const tgt = this.target();
-        let y = 0;
+        let y = 0, hornY = 0;
         for (let v = 1; v <= 8; v++) {
-          const g = this.gain[v], want = v === tgt ? 1 : 0;
+          // HORN — отдельный слой поверх: сирена под ним идёт дальше (видео 3 и 4)
+          const g = this.gain[v], want = v === V.HORN ? (s.horn && s.power && !s.mute ? 1 : 0) : v === tgt ? 1 : 0;
           if (g !== want) this.gain[v] = want > g ? Math.min(1, g + this.fade) : Math.max(0, g - this.fade);
           if (this.gain[v] <= 0) {
             // затихший голос в следующий раз начнётся с начала записи
@@ -125,8 +125,11 @@
               if (v === tgt && r.track) { const k = Math.min(r.track.length - 1, (p / r.step) | 0); this.f = r.track[k]; }
             }
           }
-          y += x * this.gain[v];
+          if (v === V.HORN) hornY = x * this.gain[v]; else y += x * this.gain[v];
         }
+        // вместе: кряк чуть громче, тон под ним слышно (как на видео), без перегруза
+        const hg = this.gain[V.HORN];
+        y = tgt !== V.OFF ? y * (1 - 0.35 * hg) + hornY * 0.8 : hornY;
         if (this.wolfPos >= 0) {
           y += this.wolf[this.wolfPos] * this.wolfGain;
           if (++this.wolfPos >= this.wolf.length) this.wolfPos = -1;
@@ -144,8 +147,8 @@
       this.statN += n;
       if (this.statN >= sr / 25 && this.onStat) {
         const tgt = this.target();
-        const sounding = tgt !== V.OFF && tgt !== V.HORN && tgt !== V.SPIN && tgt !== V.FALL;
-        this.onStat({ type: 'stat', f: sounding ? Math.round(this.f) : 0, horn: tgt === V.HORN, wolf: this.wolfPos >= 0, lvl: this.statPeak, rec: true });
+        const sounding = tgt !== V.OFF && tgt !== V.SPIN && tgt !== V.FALL && tgt !== V.DECAY;
+        this.onStat({ type: 'stat', f: sounding ? Math.round(this.f) : 0, horn: !!s.horn, wolf: this.wolfPos >= 0, lvl: this.statPeak, rec: true });
         this.statN = 0; this.statPeak = 0;
       }
     }
