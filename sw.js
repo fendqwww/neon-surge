@@ -1,5 +1,5 @@
 // HAZARD 7007 — офлайн-кэш пульта и записей
-const CACHE = 'hazard7007-v13';
+const CACHE = 'hazard7007-v14';
 const FILES = [
   './', './index.html', './css/style.css', './js/app.js', './js/engine.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',

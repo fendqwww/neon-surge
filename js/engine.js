@@ -13,7 +13,7 @@ export const VARIANTS = {
 // Звуки: «чистые» (sounds/) — контур частоты снят с записей блока, собраны заново без шума и эха;
 // «запись» (sounds/rec/) — сами куски видео как есть. «Волк» — всегда запись.
 const FILES = ['wail', 'yelp', 'yelp2', 'pulsar', 'horn', 'horn2', 'horn3', 'tone', 'hilo'];
-const LEVELS = { clean: 0.68, rec: 0.34 }; // целевой RMS: чистые идут почти в полную шкалу
+const LEVELS = { clean: 0.56, rec: 0.24 }; // целевой RMS: пик каждого звука ≈ 0.75 — запас до потолка, без клиппинга
 
 // Ручная сирена (MAN), снято с записи блока:
 // держишь — разгон ~370 → 1430 Гц за 0.27 с (≈3900 Гц/с), потолок ~1500 Гц;
@@ -90,31 +90,23 @@ export class Engine {
 
   buildGraph() {
     const ctx = this.ctx;
-    // «Рупор»: лёгкий перегруз как у усилителя (чуть гармоник — звук плотнее),
-    // подъём середины, срез писка сверху. Источники уже чистые и почти в полную шкалу,
-    // поэтому без «каши»: компрессор только придерживает пики.
+    // Выход без перегруза: тоны идут чисто, как с блока. Громкость ручки стоит ДО лимитера,
+    // лимитер только ловит пики у самого потолка (-1 дБ) — никакого хрипа и квадрата.
     this.master = ctx.createGain();
-    this.drive = ctx.createGain(); this.drive.gain.value = 1.15;
-    const sat = ctx.createWaveShaper(); sat.curve = this.shaper(1.4); sat.oversample = '4x';
-    const body = ctx.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 700; body.Q.value = 0.9; body.gain.value = 3;
-    const lowCut = ctx.createBiquadFilter(); lowCut.type = 'highpass'; lowCut.frequency.value = 260; lowCut.Q.value = 0.7;
-    const air = ctx.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 4500; air.gain.value = -6;
-    const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -8; comp.knee.value = 4; comp.ratio.value = 4;
-    comp.attack.value = 0.003; comp.release.value = 0.15;
-    const makeup = ctx.createGain(); makeup.gain.value = 1.25;
+    const lowCut = ctx.createBiquadFilter(); lowCut.type = 'highpass'; lowCut.frequency.value = 200; lowCut.Q.value = 0.7;
+    const body = ctx.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 700; body.Q.value = 0.9; body.gain.value = 2;
+    const air = ctx.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 4500; air.gain.value = -4;
     this.post = ctx.createGain(); // сюда же идёт микрофон (у него своя обработка)
-    this.master.connect(this.drive).connect(sat).connect(lowCut).connect(body).connect(air).connect(comp).connect(makeup).connect(this.post);
-    const limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -2; limiter.knee.value = 0; limiter.ratio.value = 20;
-    limiter.attack.value = 0.001; limiter.release.value = 0.08;
+    this.master.connect(lowCut).connect(body).connect(air).connect(this.post);
     this.volume = ctx.createGain();
     this.volume.gain.value = this.curve(this.opts.volume);
-    const clip = ctx.createWaveShaper(); clip.curve = this.shaper(1.2); clip.oversample = '2x';
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -1.5; limiter.knee.value = 0; limiter.ratio.value = 20;
+    limiter.attack.value = 0.001; limiter.release.value = 0.06;
     this.analyser = ctx.createAnalyser();
     this.analyser.fftSize = 4096;
     this.analyser.smoothingTimeConstant = 0.3;
-    this.post.connect(limiter).connect(this.volume).connect(clip).connect(this.analyser).connect(ctx.destination);
+    this.post.connect(this.volume).connect(limiter).connect(this.analyser).connect(ctx.destination);
 
     this.sirenGate = ctx.createGain();
     this.sirenGate.connect(this.master);
@@ -174,7 +166,7 @@ export class Engine {
 
   get level() { return LEVELS[this.loadedSet] || LEVELS.clean; }
 
-  curve(v) { return v <= 0 ? 0 : Math.pow(v, 1.25) * 1.3; }
+  curve(v) { return v <= 0 ? 0 : Math.pow(v, 1.25) * 1.15; }
 
   ramp(param, value, time = 0.012) {
     const t = this.ctx.currentTime;
@@ -206,13 +198,13 @@ export class Engine {
     s.loopStart = m.loopStart; s.loopEnd = Math.min(m.loopEnd, b.duration);
     s.playbackRate.value = rate;
     const g = ctx.createGain();
-    const lvl = Math.min(3, this.level / m.rms) * gain;
+    const lvl = Math.min(3.2, this.level / m.rms) * gain;
     const t = ctx.currentTime;
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(lvl, t + fade);
     s.connect(g).connect(dest || this.sirenGate);
     s.start(t, offset);
-    return { src: s, gain: g, lvl: Math.min(3, this.level / m.rms), name };
+    return { src: s, gain: g, lvl: Math.min(3.2, this.level / m.rms), name };
   }
 
   stopVoice(v, fade = 0.03) {

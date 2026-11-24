@@ -34,6 +34,7 @@ const state = {
   wake: store.get('wake', true),
   haptic: store.get('haptic', true),
   beep: store.get('beep', true),
+  manSiren: store.get('manSiren', 'toggle'),
   radioName: null,
   hz: 0,
   level: 0,
@@ -157,7 +158,7 @@ function selectMode(i, user) {
   store.set('mode', i);
   if (user) { click(); haptic(); }
   sync();
-  if (state.power) flashStatus(MODE_HINT[i]);
+  if (state.power) flashStatus(IDLE_HINT());
 }
 
 const modeKnob = $('modeKnob');
@@ -272,6 +273,14 @@ function press(kind, src, down) {
   } else set.delete(src);
   const now = set.size > 0;
   if (now === was) return;
+  // MAN на HILO / YELP / WAIL: «переключает» — тон меняется и остаётся; «пока держишь» — отпустил, вернулся
+  if (kind === 'man' && SIREN_MODES.has(state.mode) && state.manSiren === 'hold') {
+    if (now) haptic();
+    state.alt = now;
+    sync();
+    if (now) flashStatus(`MAN → ${TONE_NAME[currentTone()]} · отпусти — вернётся ${MODES[state.mode]}`);
+    return;
+  }
   if (now) {
     haptic();
     if (kind === 'man' && SIREN_MODES.has(state.mode)) {
@@ -407,7 +416,8 @@ const MODE_HINT = [
   'PA — держи MAN: разгон и трель · PTT — говорить в рупор',
   'RADIO — твой файл (⚙) · MAN — ручная сирена',
 ];
-const IDLE_HINT = () => state.power ? MODE_HINT[state.mode] : 'Поверни OFF/VOL вправо — пульт включится.';
+const IDLE_HINT = () => !state.power ? 'Поверни OFF/VOL вправо — пульт включится.'
+  : SIREN_MODES.has(state.mode) && state.manSiren === 'hold' ? MODE_HINT[state.mode].replace('MAN — сменить', 'держи MAN — сменить') : MODE_HINT[state.mode];
 function flashStatus(text, warn = false) {
   const s = $('status');
   s.textContent = text;
@@ -471,6 +481,31 @@ for (const kind of Object.keys(VARIANTS)) {
   }
   row.appendChild(seg);
   variantsBox.appendChild(row);
+}
+
+// MAN на сиренах: переключает тон или меняет его, пока держишь
+{
+  const OPTS = [{ id: 'toggle', name: 'Переключает' }, { id: 'hold', name: 'Пока держишь' }];
+  if (!OPTS.some((x) => x.id === state.manSiren)) state.manSiren = 'toggle';
+  const row = document.createElement('div');
+  row.className = 'var-row';
+  row.innerHTML = '<span>MAN на HILO / YELP / WAIL</span>';
+  const seg = document.createElement('div');
+  seg.className = 'seg';
+  for (const v of OPTS) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = v.name;
+    b.classList.toggle('on', state.manSiren === v.id);
+    b.addEventListener('click', () => {
+      state.manSiren = v.id; store.set('manSiren', v.id);
+      state.alt = false; sync();
+      for (const x of seg.children) x.classList.toggle('on', x === b);
+      flashStatus(v.id === 'hold' ? 'MAN на сиренах: меняет тон, пока держишь' : 'MAN на сиренах: нажал — тон сменился и остался');
+    });
+    seg.appendChild(b);
+  }
+  row.appendChild(seg);
+  variantsBox.prepend(row);
 }
 
 // звучание: чистый звук (по умолчанию) или куски видео как есть
