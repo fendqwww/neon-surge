@@ -117,7 +117,7 @@ export class Engine {
   async _start() {
     const ctx = this.ctx;
     // HZ_SYNTH_URL — для сборки одним файлом (tools/single.py)
-    const url = window.HZ_SYNTH_URL || new URL('synth.js', import.meta.url);
+    const url = window.HZ_SYNTH_URL || new URL('synth.js?v=25', import.meta.url);
     let node = null;
     if (ctx.audioWorklet && window.AudioWorkletNode) {
       try {
@@ -161,7 +161,7 @@ export class Engine {
 
   // адрес файла: обычный сайт — рядом с js/, сборка одним файлом — из window.HZ_FILES
   fileUrl(path) {
-    return (window.HZ_FILES && window.HZ_FILES[path]) || new URL('../' + path, import.meta.url);
+    return (window.HZ_FILES && window.HZ_FILES[path]) || new URL('../' + path + '?v=25', import.meta.url);
   }
 
   async fetchOk(path) {

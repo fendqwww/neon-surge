@@ -1,4 +1,4 @@
-import { Engine, TONE } from './engine.js';
+import { Engine, TONE } from './engine.js?v=25';
 
 // Положения переключателя — как на пульте Hazard 7007
 const MODES = ['HI-LO', 'YELP', 'WAIL', 'STANDBY', 'PA', 'RADIO'];

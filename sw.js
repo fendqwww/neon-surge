@@ -1,5 +1,5 @@
 // HAZARD 7007 — офлайн-кэш пульта
-const CACHE = 'hazard7007-v24';
+const CACHE = 'hazard7007-v25';
 const FILES = [
   './', './index.html', './css/style.css', './js/app.js', './js/engine.js', './js/synth.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
@@ -26,7 +26,7 @@ self.addEventListener('fetch', (e) => {
     const cache = await caches.open(CACHE);
     try {
       const ctl = new AbortController();
-      const timer = setTimeout(() => ctl.abort(), 3000);
+      const timer = setTimeout(() => ctl.abort(), 12000);
       const res = await fetch(req, { signal: ctl.signal });
       clearTimeout(timer);
       if (res.ok && res.type === 'basic') cache.put(req, res.clone());
