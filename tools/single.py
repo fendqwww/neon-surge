@@ -53,7 +53,7 @@ def files_json():
     import json
     files = {'sounds/meta.json': 'data:application/json;base64,' + b64('sounds/meta.json'),
              'sounds/wolf.wav': wolf_data_uri()}
-    for n in ('wail', 'yelp', 'phaser', 'horn', 'spin', 'fall', 'tone'):
+    for n in ('wail', 'yelp', 'phaser', 'horn', 'trill', 'tone'):
         files['sounds/' + n + '.wav'] = wav_half(n + '.wav')
     return json.dumps(files)
 

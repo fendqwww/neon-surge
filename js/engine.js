@@ -185,7 +185,7 @@ export class Engine {
   // записи блока: WAIL, YELP, HORN, ровный тон (из него PHASER, HI-LO и MAN) и «Волк»
   async loadSounds() {
     const meta = await (await this.fetchOk('sounds/meta.json')).json();
-    const names = ['wail', 'yelp', 'phaser', 'horn', 'spin', 'fall', 'tone']; // всё — записи с видео блока
+    const names = ['wail', 'yelp', 'phaser', 'horn', 'trill', 'tone']; // всё — записи с видео блока
     let ok = 0;
     await Promise.all(names.map(async (name) => {
       try {
