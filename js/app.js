@@ -352,7 +352,7 @@ function stopAll() {
 function releaseAll() { Object.values(state.holds).forEach((s) => s.clear()); sync(); }
 
 // ---------------------------------------------------------------- клавиатура
-const KEY_HOLD = { KeyX: 'man', KeyC: 'horn', KeyV: 'ptt' };
+const KEY_HOLD = { KeyX: 'man', KeyC: 'horn' };
 window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLInputElement) return;
   if ($('settings').open) return;
