@@ -10,10 +10,10 @@ export const VARIANTS = {
   horn: [{ id: 'horn3', name: 'HORN 1' }, { id: 'horn', name: 'HORN 2' }, { id: 'horn2', name: 'HORN 3' }],
 };
 
-const FILES = ['wail', 'yelp', 'yelp2', 'pulsar', 'horn', 'horn2', 'horn3', 'wolf', 'tone', 'manwail', 'manhilo', 'manyelp'];
-// что блок выдаёт при зажатой MAN в каждом положении — записи целиком (видео 3 и 4)
-const MAN_SEG = { [1]: 'manwail', [3]: 'manhilo', [2]: 'manyelp' };
-const LEVEL = 0.3; // целевой RMS, чтобы все записи звучали ровно
+// Звуки: «чистые» (sounds/) — контур частоты снят с записей блока, собраны заново без шума и эха;
+// «запись» (sounds/rec/) — сами куски видео как есть. «Волк» — всегда запись.
+const FILES = ['wail', 'yelp', 'yelp2', 'pulsar', 'horn', 'horn2', 'horn3', 'tone', 'hilo'];
+const LEVELS = { clean: 0.68, rec: 0.34 }; // целевой RMS: чистые идут почти в полную шкалу
 
 // Ручная сирена (MAN), снято с записи блока:
 // держишь — разгон ~370 → 1430 Гц за 0.27 с (≈3900 Гц/с), потолок ~1500 Гц;
@@ -47,8 +47,8 @@ export class Engine {
     this.hornV = null;
     this.manV = null;
     this.manF = 0;
-    this.state = { tone: 0, man: false, horn: false, ptt: false, radio: false };
-    this.opts = { volume: 0.7, micDb: 18, variant: { yelp: 'yelp', horn: 'horn3', man: 'tone' } };
+    this.state = { tone: 0, auto: false, man: false, horn: false, ptt: false, radio: false };
+    this.opts = { volume: 0.7, micDb: 18, set: 'clean', variant: { yelp: 'yelp', horn: 'horn3', man: 'tone' } };
     this.wolfV = null;
   }
 
@@ -90,19 +90,19 @@ export class Engine {
 
   buildGraph() {
     const ctx = this.ctx;
-    // «Рупор»: всё, что играет пульт, проходит как через усилитель 100 Вт и динамик —
-    // перегруз даёт гармоники (звук плотный, а не «пищалка»), середина поднята,
-    // компрессор держит громкость на максимуме, мягкий клиппер не даёт хрипеть телефону.
+    // «Рупор»: лёгкий перегруз как у усилителя (чуть гармоник — звук плотнее),
+    // подъём середины, срез писка сверху. Источники уже чистые и почти в полную шкалу,
+    // поэтому без «каши»: компрессор только придерживает пики.
     this.master = ctx.createGain();
-    this.drive = ctx.createGain(); this.drive.gain.value = 2.6;
-    const sat = ctx.createWaveShaper(); sat.curve = this.shaper(1.8); sat.oversample = '4x';
-    const body = ctx.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 650; body.Q.value = 0.8; body.gain.value = 5;
+    this.drive = ctx.createGain(); this.drive.gain.value = 1.15;
+    const sat = ctx.createWaveShaper(); sat.curve = this.shaper(1.4); sat.oversample = '4x';
+    const body = ctx.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 700; body.Q.value = 0.9; body.gain.value = 3;
     const lowCut = ctx.createBiquadFilter(); lowCut.type = 'highpass'; lowCut.frequency.value = 260; lowCut.Q.value = 0.7;
     const air = ctx.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 4500; air.gain.value = -6;
     const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -22; comp.knee.value = 6; comp.ratio.value = 8;
+    comp.threshold.value = -8; comp.knee.value = 4; comp.ratio.value = 4;
     comp.attack.value = 0.003; comp.release.value = 0.15;
-    const makeup = ctx.createGain(); makeup.gain.value = 2.4;
+    const makeup = ctx.createGain(); makeup.gain.value = 1.25;
     this.post = ctx.createGain(); // сюда же идёт микрофон (у него своя обработка)
     this.master.connect(this.drive).connect(sat).connect(lowCut).connect(body).connect(air).connect(comp).connect(makeup).connect(this.post);
     const limiter = ctx.createDynamicsCompressor();
@@ -122,27 +122,48 @@ export class Engine {
     this.radioGate.connect(this.master);
   }
 
-  async _start() {
+  async fetchOk(u) {
+    let last;
+    for (let i = 0; i < 3; i++) {
+      try { const r = await fetch(u, { cache: i ? 'reload' : 'default' }); if (r.ok) return r; last = new Error('HTTP ' + r.status); }
+      catch (e) { last = e; }
+    }
+    throw last;
+  }
+
+  async loadSet(set) {
     const ctx = this.ctx;
-    const base = new URL('../sounds/', import.meta.url);
-    const get = async (u) => {
-      let last;
-      for (let i = 0; i < 3; i++) {
-        try { const r = await fetch(u, { cache: i ? 'reload' : 'default' }); if (r.ok) return r; last = new Error('HTTP ' + r.status); }
-        catch (e) { last = e; }
-      }
-      throw last;
-    };
-    this.meta = await (await get(new URL('meta.json', base))).json();
-    const bad = [];
-    await Promise.all(FILES.map(async (n) => {
+    const root = new URL('../sounds/', import.meta.url);
+    const base = set === 'rec' ? new URL('rec/', root) : root;
+    const meta = await (await this.fetchOk(new URL('meta.json', base))).json();
+    const buf = {}, bad = [];
+    const files = FILES.filter((n) => meta[n]).map((n) => [n, base]);
+    if (!this.buf.wolf) files.push(['wolf', root]);
+    await Promise.all(files.map(async ([n, b]) => {
       try {
-        const ab = await (await get(new URL(n + '.wav', base))).arrayBuffer();
-        this.buf[n] = await new Promise((res, rej) => ctx.decodeAudioData(ab, res, rej));
+        const ab = await (await this.fetchOk(new URL(n + '.wav', b))).arrayBuffer();
+        buf[n] = await new Promise((res, rej) => ctx.decodeAudioData(ab, res, rej));
       } catch { bad.push(n); }
     }));
-    if (bad.length === FILES.length) throw new Error('записи не скачались — проверь интернет');
+    if (bad.length === files.length) throw new Error('записи не скачались — проверь интернет');
+    if (!meta.wolf) meta.wolf = this.meta.wolf;
+    if (this.buf.wolf) buf.wolf = this.buf.wolf;
+    this.meta = meta; this.buf = buf; this.loadedSet = set;
+  }
 
+  // переключить «чистый звук» / «запись с видео» на лету
+  async setSoundSet(set) {
+    this.opts.set = set;
+    if (!this.ready || this.loadedSet === set) return;
+    await this.loadSet(set);
+    this.stopSiren(0.02);
+    if (this.hornV) { this.stopVoice(this.hornV, 0.02); this.hornV = null; }
+    if (this.manV) { this.stopVoice(this.manV, 0.02); this.manV = null; }
+    this.apply(); this.manTick();
+  }
+
+  async _start() {
+    await this.loadSet(this.opts.set);
     this.ready = true;
     this.apply();
     this.manTimer = setInterval(() => this.manTick(), 20);
@@ -151,7 +172,9 @@ export class Engine {
 
   resume() { if (this.ctx) this.unlock(); }
 
-  curve(v) { return v <= 0 ? 0 : Math.pow(v, 1.25) * 1.5; }
+  get level() { return LEVELS[this.loadedSet] || LEVELS.clean; }
+
+  curve(v) { return v <= 0 ? 0 : Math.pow(v, 1.25) * 1.3; }
 
   ramp(param, value, time = 0.012) {
     const t = this.ctx.currentTime;
@@ -183,13 +206,13 @@ export class Engine {
     s.loopStart = m.loopStart; s.loopEnd = Math.min(m.loopEnd, b.duration);
     s.playbackRate.value = rate;
     const g = ctx.createGain();
-    const lvl = Math.min(3, LEVEL / m.rms) * gain;
+    const lvl = Math.min(3, this.level / m.rms) * gain;
     const t = ctx.currentTime;
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(lvl, t + fade);
     s.connect(g).connect(dest || this.sirenGate);
     s.start(t, offset);
-    return { src: s, gain: g, lvl: Math.min(3, LEVEL / m.rms), name };
+    return { src: s, gain: g, lvl: Math.min(3, this.level / m.rms), name };
   }
 
   stopVoice(v, fade = 0.03) {
@@ -207,7 +230,7 @@ export class Engine {
       case TONE.WAIL: return 'wail';
       case TONE.YELP: return this.opts.variant.yelp;
       case TONE.PHASER: return 'pulsar';
-      case TONE.HILO: return 'tone';
+      case TONE.HILO: return this.buf.hilo ? 'hilo' : 'tone';
       default: return null;
     }
   }
@@ -217,7 +240,7 @@ export class Engine {
     if (!name) return;
     const v = this.voice(name, { fade });
     v.tone = tone;
-    if (tone === TONE.HILO) {
+    if (tone === TONE.HILO && name === 'tone') {
       // HI-LO по паспорту: 1100 / 670 Гц, 55 циклов в минуту — из записанного тона блока
       const hz = this.meta.tone.hz, half = 60 / 55 / 2;
       const hi = 1100 / hz, lo = 670 / hz;
@@ -247,20 +270,8 @@ export class Engine {
     const pressed = st.man && !st.ptt; // MAN и HORN можно держать вместе — «кряк» поверх тона
     const tone = st.tone;
 
-    // HILO / YELP / WAIL воют сами, как только выбраны (видео 4, 20–22.6 с — MAN не нажат).
-    // Зажатая MAN меняет идущий звук на то, что блок выдаёт в этом положении (запись целиком),
-    // отпустил — возвращается тон ручки.
-    if (tone && tone !== TONE.PHASER) {
-      if (pressed) {
-        const name = MAN_SEG[tone];
-        if (!this.manSeg || this.manSeg.name !== name) {
-          if (this.manSeg) this.stopVoice(this.manSeg, 0.03);
-          this.stopSiren(0.03);
-          this.manSeg = this.voice(name, { fade: 0.012 });
-        }
-        return;
-      }
-      if (this.manSeg) { this.stopVoice(this.manSeg, 0.05); this.manSeg = null; }
+    // HILO / YELP / WAIL (и тон, на который их переключила MAN) воют сами
+    if (tone && st.auto) {
       if (!this.siren || this.siren.tone !== tone) {
         if (this.siren) this.stopSiren(0.03);
         this.startSiren(tone, 0.03);
@@ -269,7 +280,6 @@ export class Engine {
       return;
     }
 
-    if (this.manSeg) { this.stopVoice(this.manSeg, 0.04); this.manSeg = null; }
     if (this.siren) {
       if (!pressed) {
         const f = this.peakHz() || 1200;
@@ -321,7 +331,7 @@ export class Engine {
     const ctx = this.ctx, b = this.buf.wolf;
     if (this.wolfV) this.stopVoice(this.wolfV, 0.03);
     const s = ctx.createBufferSource(); s.buffer = b;
-    const g = ctx.createGain(); const lvl = Math.min(3, LEVEL / this.meta.wolf.rms);
+    const g = ctx.createGain(); const lvl = Math.min(3, LEVELS.rec / this.meta.wolf.rms);
     const t = ctx.currentTime;
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(lvl, t + 0.004);
     s.connect(g).connect(this.master);
@@ -357,7 +367,6 @@ export class Engine {
     this.manF = 0;
     if (this.manV) { this.stopVoice(this.manV, 0.03); this.manV = null; }
     if (this.wolfV) { this.stopVoice(this.wolfV, 0.03); this.wolfV = null; }
-    if (this.manSeg) { this.stopVoice(this.manSeg, 0.03); this.manSeg = null; }
     this.apply();
   }
 

@@ -2,79 +2,66 @@
  "wail": {
   "loopStart": 0.0,
   "loopEnd": 4.288299319727892,
-  "rms": 0.2566,
-  "match": 0.818,
-  "loopLen": 4.288
+  "rms": 0.7435,
+  "fmin": 1164,
+  "fmax": 1784
  },
  "yelp": {
   "loopStart": 0.0,
   "loopEnd": 0.3357823129251701,
-  "rms": 0.3696,
-  "match": 0.989,
-  "loopLen": 0.336
+  "rms": 0.7435,
+  "fmin": 516,
+  "fmax": 1763
  },
  "yelp2": {
   "loopStart": 0.0,
   "loopEnd": 0.6717233560090703,
-  "rms": 0.353,
-  "match": 0.968,
-  "loopLen": 0.672
+  "rms": 0.7435,
+  "fmin": 516,
+  "fmax": 1764
  },
  "pulsar": {
   "loopStart": 0.0,
   "loopEnd": 0.6423809523809524,
-  "rms": 0.3401,
-  "match": 0.784,
-  "loopLen": 0.642
+  "rms": 0.7435,
+  "fmin": 738,
+  "fmax": 1712
+ },
+ "horn3": {
+  "loopStart": 0.0,
+  "loopEnd": 0.44467120181405895,
+  "rms": 0.5413,
+  "fmin": 760,
+  "fmax": 886
  },
  "horn": {
-  "loopStart": 0.02199546485260771,
-  "loopEnd": 0.07732426303854875,
-  "rms": 0.3301,
-  "match": 0.894,
-  "loopLen": 0.055
+  "loopStart": 0.0,
+  "loopEnd": 0.055328798185941046,
+  "rms": 0.5873,
+  "fmin": 852,
+  "fmax": 898
  },
  "horn2": {
-  "loopStart": 0.02,
-  "loopEnd": 0.0719047619047619,
-  "rms": 0.304,
-  "match": 0.498,
-  "loopLen": 0.052
+  "loopStart": 0.0,
+  "loopEnd": 0.051904761904761905,
+  "rms": 0.5932,
+  "fmin": 797,
+  "fmax": 1386
  },
  "tone": {
   "loopStart": 0.0,
-  "loopEnd": 0.5035600907029478,
-  "rms": 0.4311,
-  "match": 0.997,
+  "loopEnd": 0.4997732426303855,
+  "rms": 0.7435,
   "hz": 904.4
+ },
+ "hilo": {
+  "loopStart": 0.0,
+  "loopEnd": 1.090249433106576,
+  "rms": 0.7435
  },
  "wolf": {
   "oneShot": true,
   "rms": 0.1816,
   "dur": 2.675
- },
- "horn3": {
-  "loopStart": 0.07498866213151928,
-  "loopEnd": 0.5196598639455783,
-  "rms": 0.2218,
-  "match": 0.823
- },
- "manwail": {
-  "loopStart": 0.7999773242630386,
-  "loopEnd": 1.7306349206349205,
-  "rms": 0.2633,
-  "match": 0.545
- },
- "manhilo": {
-  "loopStart": 0.9,
-  "loopEnd": 1.8535827664399094,
-  "rms": 0.2667,
-  "match": 0.745
- },
- "manyelp": {
-  "loopStart": 0.7,
-  "loopEnd": 1.6235374149659865,
-  "rms": 0.2991,
-  "match": 0.377
  }
 }

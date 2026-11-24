@@ -84,19 +84,22 @@ engine.onState = (st) => {
 function currentTone() {
   if (!state.power) return TONE.OFF;
   switch (state.mode) {
-    case 0: return TONE.HILO;
-    case 1: return TONE.YELP;
-    case 2: return TONE.WAIL;
+    // MAN на сиренах переключает тон (и он остаётся после отпускания), нажал ещё раз — обратно:
+    // HI-LO ⇄ WAIL, YELP ⇄ PHASER, WAIL ⇄ YELP
+    case 0: return state.alt ? TONE.WAIL : TONE.HILO;
+    case 1: return state.alt ? TONE.PHASER : TONE.YELP;
+    case 2: return state.alt ? TONE.YELP : TONE.WAIL;
     case 4: return TONE.PHASER; // PA + MAN — быстрая трель, как на видео 4
     default: return TONE.OFF;
   }
 }
-const TONE_NAME = { [TONE.WAIL]: 'WAIL', [TONE.YELP]: 'YELP', [TONE.HILO]: 'HI-LO', [TONE.PHASER]: 'PA · PULSAR' };
+const TONE_NAME = { [TONE.WAIL]: 'WAIL', [TONE.YELP]: 'YELP', [TONE.HILO]: 'HI-LO', [TONE.PHASER]: 'PHASER' };
 
 function sync() {
   engine.set({
     tone: currentTone(),
-    man: state.power && held('man'),
+    auto: SIREN_MODES.has(state.mode),
+    man: state.power && held('man') && !SIREN_MODES.has(state.mode),
     horn: state.power && held('horn'),
     ptt: state.power && held('ptt') && engine.micOn,
     radio: state.power && state.mode === 5,
@@ -273,6 +276,12 @@ function press(kind, src, down) {
   if (now === was) return;
   if (now) {
     haptic();
+    if (kind === 'man' && SIREN_MODES.has(state.mode)) {
+      state.alt = !state.alt;
+      sync();
+      flashStatus(state.alt ? `MAN: ${TONE_NAME[currentTone()]} — нажми MAN ещё раз, чтобы вернуть ${MODES[state.mode]}` : `${MODES[state.mode]} — обратно`);
+      return;
+    }
     if (kind === 'ptt' && !engine.micOn) { set.clear(); startMic(true); render(); return; }
   }
   sync();
@@ -353,8 +362,8 @@ function render() {
     const tone = currentTone();
     if (held('ptt') && engine.micOn) mode = 'PA · ЭФИР';
     else if (held('horn')) mode = 'AIR HORN';
-    else if (held('man')) mode = state.mode === 4 ? TONE_NAME[tone] : tone ? TONE_NAME[tone] + ' · MAN' : (engine.opts.variant.man === 'wolf' ? 'ВОЛК' : 'MAN');
-    else if (tone && state.mode !== 4) mode = TONE_NAME[tone];
+    else if (SIREN_MODES.has(state.mode)) mode = TONE_NAME[tone] + (state.alt ? ' · MAN' : '');
+    else if (held('man')) mode = state.mode === 4 ? TONE_NAME[tone] : (engine.opts.variant.man === 'wolf' ? 'ВОЛК' : 'MAN');
     else if (state.mode === 5) mode = state.radioName ? 'RADIO ♪' : 'RADIO · нет файла';
     else mode = MODES[state.mode];
   }
@@ -380,9 +389,9 @@ requestAnimationFrame(frame);
 // ---------------------------------------------------------------- статус, отклик
 let statusTimer = 0;
 const MODE_HINT = [
-  'HI-LO воет сама · держи MAN — свой звук · HORN — ревун',
-  'YELP воет сама · держи MAN — свой звук · HORN — ревун',
-  'WAIL воет сама · держи MAN — свой звук · HORN — ревун',
+  'HI-LO воет сама · MAN — сменить на WAIL · HORN — ревун',
+  'YELP воет сама · MAN — сменить на PHASER · HORN — ревун',
+  'WAIL воет сама · MAN — сменить на YELP · HORN — ревун',
   'STANDBY — тишина · держи MAN — ручная сирена · HORN — ревун',
   'PA — держи MAN: разгон и трель · PTT — говорить в рупор',
   'RADIO — твой файл (⚙) · MAN — ручная сирена',
@@ -450,6 +459,32 @@ for (const kind of Object.keys(VARIANTS)) {
   }
   row.appendChild(seg);
   variantsBox.appendChild(row);
+}
+
+// звучание: чистый звук (по умолчанию) или куски видео как есть
+{
+  const SETS = [{ id: 'clean', name: 'Чистый, громкий' }, { id: 'rec', name: 'Запись с видео' }];
+  const saved = store.get('soundSet', 'clean');
+  engine.opts.set = SETS.some((x) => x.id === saved) ? saved : 'clean';
+  const row = document.createElement('div');
+  row.className = 'var-row';
+  row.innerHTML = '<span>Звучание</span>';
+  const seg = document.createElement('div');
+  seg.className = 'seg';
+  for (const v of SETS) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = v.name;
+    b.classList.toggle('on', engine.opts.set === v.id);
+    b.addEventListener('click', async () => {
+      store.set('soundSet', v.id);
+      for (const x of seg.children) x.classList.toggle('on', x === b);
+      try { await engine.setSoundSet(v.id); flashStatus(v.name); }
+      catch (err) { flashStatus('Не загрузилось: ' + err.message, true); }
+    });
+    seg.appendChild(b);
+  }
+  row.appendChild(seg);
+  variantsBox.prepend(row);
 }
 
 const btnMic = $('btnMic');

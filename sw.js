@@ -1,10 +1,12 @@
 // HAZARD 7007 — офлайн-кэш пульта и записей
-const CACHE = 'hazard7007-v11';
+const CACHE = 'hazard7007-v12';
 const FILES = [
   './', './index.html', './css/style.css', './js/app.js', './js/engine.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
-  './sounds/meta.json', './sounds/wail.wav', './sounds/yelp.wav', './sounds/yelp2.wav', './sounds/pulsar.wav',
-  './sounds/horn.wav', './sounds/horn2.wav', './sounds/horn3.wav', './sounds/wolf.wav', './sounds/tone.wav', './sounds/manwail.wav', './sounds/manhilo.wav', './sounds/manyelp.wav',
+  './sounds/meta.json', './sounds/wail.wav', './sounds/yelp.wav', './sounds/yelp2.wav', './sounds/pulsar.wav', './sounds/hilo.wav',
+  './sounds/horn.wav', './sounds/horn2.wav', './sounds/horn3.wav', './sounds/wolf.wav', './sounds/tone.wav',
+  './sounds/rec/meta.json', './sounds/rec/wail.wav', './sounds/rec/yelp.wav', './sounds/rec/yelp2.wav', './sounds/rec/pulsar.wav',
+  './sounds/rec/horn.wav', './sounds/rec/horn2.wav', './sounds/rec/horn3.wav', './sounds/rec/tone.wav',
 ];
 
 self.addEventListener('install', (e) => {
