@@ -2,179 +2,273 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <title>Neon Surge</title>
-  <meta name="description" content="Неоновый рогалик-выживач: собери билд из 8 видов оружия, переживи рой и победи трёх боссов за 10 минут.">
-  <meta name="theme-color" content="#06050d">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="application-name" content="Hazard 7007">
+  <meta name="apple-mobile-web-app-title" content="Hazard 7007">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Neon Surge">
-  <meta name="format-detection" content="telephone=no">
+  <meta name="theme-color" content="#0a0a0b">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Пульт СГУ Hazard 7007 в телефоне: WAIL, YELP, HI-LO, PHASER, MAN, HORN, громкая связь и RADIO. Работает без интернета.">
+  <title>Hazard 7007</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@500;700;800&family=Russo+One&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <canvas id="game"></canvas>
-  <div id="vignette"></div>
-  <div id="tint"></div>
-  <div id="hurt"></div>
-  <div id="flash"></div>
-
-  <!-- HUD -->
-  <div id="hud" class="hidden">
-    <div class="xpbar"><div class="xpfill" id="xpFill"></div></div>
-    <div class="hud-top">
-      <div class="hud-left">
-        <div class="hpbar"><div class="hpfill" id="hpFill"></div><span id="hpText">100</span></div>
-        <div class="loadout" id="loadout"></div>
-      </div>
-      <div class="hud-center">
-        <div class="timer" id="timer">00:00</div>
-        <div class="lvl" id="lvlText">УР 1</div>
-        <div class="threat-tag" id="threatTag"></div>
-      </div>
-      <div class="hud-right">
-        <div class="stat"><span class="ico skull"></span><b id="kills">0</b></div>
-        <div class="stat cr"><span class="ico gem"></span><b id="crys">0</b></div>
-        <button class="pause-btn" id="btnPause" aria-label="Пауза"><i></i><i></i></button>
-      </div>
-    </div>
-    <div class="bossbar hidden" id="bossbar"><div class="bossname" id="bossName"></div><div class="bosstrack"><div class="bossfill" id="bossFill"></div></div></div>
-    <div class="banner" id="banner"></div>
-    <div class="tutorial hidden" id="tutorial"></div>
-
-    <div class="ult-pc" id="ultPc"><div class="ultpc-fill" id="ultPcFill"></div><span id="ultPcText">E — УЛЬТИМЕЙТ</span></div>
-    <div class="touch-btns">
-      <button class="tbtn dash" id="btnDash" aria-label="Рывок"><span>РЫВОК</span><div class="cd" id="dashCd"></div></button>
-      <button class="tbtn ult" id="btnUlt" aria-label="Ультимейт"><div class="ring" id="ultRing"></div><span id="ultLabel">УЛЬТА</span></button>
-    </div>
-  </div>
-  <div id="joy"><div class="base"></div><div class="knob"></div></div>
-
-  <!-- Главное меню -->
-  <section id="menu" class="screen">
-    <div class="menu-inner">
-      <div class="logo" aria-label="Neon Surge"><span class="l1">NEON</span><span class="l2">SURGE</span></div>
-      <p class="tagline">Продержись 10 минут в неоновой пустоте</p>
-      <button class="ship-pick" id="shipPick">
-        <canvas id="menuShip" width="120" height="120"></canvas>
-        <div class="ship-info"><div class="ship-name" id="menuShipName"></div><div class="ship-ult" id="menuShipUlt"></div></div>
-        <span class="chev">›</span>
-      </button>
-      <button class="btn primary big" id="btnPlay">ИГРАТЬ</button>
-      <div class="threat" id="threatSel">
-        <button class="arrow" id="thrPrev" aria-label="Меньше">‹</button>
-        <div class="thr-mid"><span class="thr-name" id="thrName">Норма</span><span class="thr-sub" id="thrSub"></span></div>
-        <button class="arrow" id="thrNext" aria-label="Больше">›</button>
-      </div>
-      <div class="menu-row">
-        <button class="btn" id="btnHangar">Ангар</button>
-        <button class="btn" id="btnShop">Арсенал</button>
-        <button class="btn icon" id="btnSettings" aria-label="Настройки">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>
+  <main class="dash" id="dash" data-power="off">
+    <!-- дисплей: питание, что играет, частота, уровень, громкость, подсказка -->
+    <header class="display">
+      <div class="disp-row">
+        <button class="pwr" id="btnPower" aria-label="Питание" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8M7.1 6.2a7.5 7.5 0 1 0 9.8 0"/></svg>
+        </button>
+        <div class="ro">
+          <b class="ro-mode" id="roMode">ВЫКЛ</b>
+          <span class="ro-sub" id="roSub">нажми ⏻ или поверни OFF/VOL</span>
+        </div>
+        <span class="ro-hz" id="roHz"></span>
+        <button class="gear" id="btnSettings" aria-label="Настройки">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7.03 7.03 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.47.47 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87a.47.47 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.47.47 0 0 0-.12-.61l-2.01-1.58ZM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2Z"/></svg>
         </button>
       </div>
-      <div class="menu-foot"><span class="cr"><span class="ico gem"></span><b id="menuCrystals">0</b></span><span id="menuBest"></span></div>
-      <div class="hint-pc">WASD / стрелки — движение · ПРОБЕЛ — рывок · E — ультимейт · ESC — пауза</div>
-      <div class="hint-ios hidden" id="iosHint">Совет: «Поделиться» → «На экран Домой», чтобы играть на весь экран</div>
-    </div>
-  </section>
+      <div class="meter" aria-hidden="true"><i id="roMeter"></i></div>
+      <label class="vol">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16 8.5a5 5 0 0 1 0 7M18.6 6a8.5 8.5 0 0 1 0 12"/></svg>
+        <input type="range" id="vol" min="2" max="100" step="1" value="80" aria-label="Громкость">
+        <b id="volVal">80%</b>
+      </label>
+    </header>
 
-  <!-- Ангар -->
-  <section id="hangar" class="screen hidden">
-    <div class="panel wide">
-      <div class="panel-head"><h2>Ангар</h2><span class="cr"><span class="ico gem"></span><b class="crysLabel">0</b></span></div>
-      <div class="ship-list" id="shipList"></div>
-      <button class="btn back" data-back>Назад</button>
-    </div>
-  </section>
+    <!-- ============ ПУЛЬТ (по кадрам видео с настоящим Hazard 7007) ============ -->
+    <div class="stage">
+    <svg class="panel" id="panel" viewBox="0 0 580 384" role="group" aria-label="Пульт Premier Hazard 7007">
+      <defs>
+        <linearGradient id="gBody" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#3b393f"/>
+          <stop offset=".06" stop-color="#2a292e"/>
+          <stop offset="1" stop-color="#17161a"/>
+        </linearGradient>
+        <radialGradient id="gFace" cx=".35" cy=".2" r="1.1">
+          <stop offset="0" stop-color="#34323a"/>
+          <stop offset=".55" stop-color="#28262d"/>
+          <stop offset="1" stop-color="#1c1b20"/>
+        </radialGradient>
+        <radialGradient id="gSkirt" cx=".45" cy=".35" r=".7">
+          <stop offset="0" stop-color="#2b2c30"/>
+          <stop offset=".7" stop-color="#101113"/>
+          <stop offset="1" stop-color="#020202"/>
+        </radialGradient>
+        <radialGradient id="gCap" cx=".38" cy=".3" r=".85">
+          <stop offset="0" stop-color="#36383d"/>
+          <stop offset=".55" stop-color="#151618"/>
+          <stop offset="1" stop-color="#060606"/>
+        </radialGradient>
+        <linearGradient id="gRidge" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#050505"/>
+          <stop offset=".4" stop-color="#26272b"/>
+          <stop offset=".55" stop-color="#3b3c42"/>
+          <stop offset="1" stop-color="#070707"/>
+        </linearGradient>
+        <linearGradient id="gKey" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#f7f2e3"/>
+          <stop offset=".7" stop-color="#e6dfc8"/>
+          <stop offset="1" stop-color="#c9c0a4"/>
+        </linearGradient>
+        <filter id="fGrain" x="0" y="0" width="100%" height="100%">
+          <feTurbulence type="fractalNoise" baseFrequency="1.6" numOctaves="2" seed="5"/>
+          <feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 1.4 -.45"/>
+          <feComposite in2="SourceGraphic" operator="in"/>
+        </filter>
+        <filter id="fShadow" x="-40%" y="-40%" width="180%" height="190%">
+          <feDropShadow dx="2" dy="5" stdDeviation="4.5" flood-color="#000" flood-opacity=".85"/>
+        </filter>
+      </defs>
 
-  <!-- Арсенал -->
-  <section id="shop" class="screen hidden">
-    <div class="panel wide">
-      <div class="panel-head"><h2>Арсенал</h2><span class="cr"><span class="ico gem"></span><b class="crysLabel">0</b></span></div>
-      <p class="sub">Постоянные улучшения за кристаллы. Действуют во всех забегах.</p>
-      <div class="shop-list" id="shopList"></div>
-      <button class="btn back" data-back>Назад</button>
-    </div>
-  </section>
+      <!-- корпус -->
+      <rect x="3" y="3" width="574" height="378" rx="24" fill="url(#gBody)" stroke="#000" stroke-width="3"/>
+      <rect x="10" y="10" width="560" height="364" rx="18" fill="url(#gFace)"/>
+      <rect x="10" y="10" width="560" height="364" rx="18" fill="#fff" filter="url(#fGrain)" opacity=".09"/>
+      <rect x="6" y="6" width="568" height="372" rx="22" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="1.5"/>
 
-  <!-- Настройки -->
-  <section id="settings" class="screen hidden">
-    <div class="panel">
-      <div class="panel-head"><h2>Настройки</h2></div>
-      <label class="row"><span>Музыка</span><input type="range" id="setMusic" min="0" max="1" step="0.05"></label>
-      <label class="row"><span>Звуки</span><input type="range" id="setSfx" min="0" max="1" step="0.05"></label>
-      <label class="row"><span>Тряска экрана</span><input type="checkbox" id="setShake" class="toggle"></label>
-      <label class="row"><span>Цифры урона</span><input type="checkbox" id="setNums" class="toggle"></label>
-      <div class="row"><span>Графика</span>
-        <div class="seg" id="setQuality">
-          <button data-q="auto">Авто</button><button data-q="high">Высокая</button><button data-q="low">Низкая</button>
+      <!-- золотая шелкография: рамка, гнездо, клавиши -->
+      <g class="gold-line" fill="none" stroke-width="2.2" stroke-linejoin="round">
+        <rect x="24" y="24" width="532" height="336" rx="8"/>
+        <rect x="44" y="258" width="122" height="84" rx="4"/>
+        <rect x="370" y="242" width="78" height="100" rx="4"/>
+        <rect x="456" y="242" width="78" height="100" rx="4"/>
+      </g>
+
+      <!-- OFF/VOL -->
+      <circle id="pwrLed" class="led" cx="136" cy="196" r="5"/>
+      <text class="gold-text" x="136" y="226" text-anchor="middle" font-size="21">OFF/VOL</text>
+      <g id="volKnob" class="knob" transform="translate(136 118)">
+        <circle r="70" fill="transparent"/>
+        <circle r="52" fill="#000" opacity=".55" filter="url(#fShadow)"/>
+        <circle r="50" fill="url(#gSkirt)"/>
+        <g id="volKnurl"></g>
+        <circle r="39" fill="url(#gCap)" stroke="#000" stroke-width="1.5"/>
+        <g class="rot" id="volRot">
+          <rect x="-7.5" y="-39" width="15" height="78" rx="6" fill="url(#gRidge)" stroke="#000" stroke-width="1"/>
+          <circle cx="0" cy="-30" r="4.4" fill="#f4f2ea"/>
+        </g>
+      </g>
+
+      <!-- переключатель режимов -->
+      <g id="modeMarks"></g>
+      <g id="modeKnob" class="knob" transform="translate(452 118)">
+        <circle r="84" fill="transparent"/>
+        <circle r="66" fill="#000" opacity=".55" filter="url(#fShadow)"/>
+        <circle r="64" fill="url(#gSkirt)"/>
+        <g id="modeKnurl"></g>
+        <circle r="50" fill="url(#gCap)" stroke="#000" stroke-width="1.5"/>
+        <g class="rot" id="modeRot">
+          <rect x="-9.5" y="-50" width="19" height="100" rx="8" fill="url(#gRidge)" stroke="#000" stroke-width="1"/>
+          <circle cx="0" cy="-41" r="5.4" fill="#f4f2ea"/>
+        </g>
+      </g>
+
+      <!-- логотип и номер -->
+      <rect class="gold-line" x="206" y="258" width="128" height="46" rx="6" fill="none" stroke-width="2.2"/>
+      <text class="gold-text" x="270" y="278" text-anchor="middle" font-size="16" letter-spacing="1">PREMIER</text>
+      <text class="gold-text" x="270" y="297" text-anchor="middle" font-size="16" letter-spacing="1">HAZARD</text>
+      <text class="gold-text" x="270" y="336" text-anchor="middle" font-size="22">7007</text>
+
+      <!-- гнездо тангенты RJ -->
+      <rect x="67" y="270" width="76" height="60" rx="3" fill="#0b0b0c" stroke="#2e2d32" stroke-width="2"/>
+      <rect x="79" y="280" width="52" height="40" rx="2" fill="#050505"/>
+      <g stroke="#b9963f" stroke-width="1.6"><path d="M90 282v10M97 282v10M104 282v10M111 282v10M118 282v10"/></g>
+      <rect x="95" y="312" width="20" height="8" fill="#151517"/>
+
+      <!-- MAN / HORN: подписи над клавишами, как на блоке (PA над MAN, RADIO над HORN) -->
+      <text class="gold-text" x="409" y="264" text-anchor="middle" font-size="18">MAN</text>
+      <text class="gold-text" x="495" y="264" text-anchor="middle" font-size="18">HORN</text>
+      <g id="keyMan" class="key" data-hold="man">
+        <rect x="366" y="240" width="86" height="106" fill="transparent"/>
+        <rect x="379" y="286" width="60" height="50" rx="5" fill="#0a0a0a"/>
+        <rect x="382" y="284" width="54" height="46" rx="4" fill="#5f5847"/>
+        <g class="cap"><rect x="382" y="276" width="54" height="48" rx="4" fill="url(#gKey)" stroke="#8c836a" stroke-width="1"/></g>
+      </g>
+      <g id="keyHorn" class="key" data-hold="horn">
+        <rect x="452" y="240" width="86" height="106" fill="transparent"/>
+        <rect x="465" y="286" width="60" height="50" rx="5" fill="#0a0a0a"/>
+        <rect x="468" y="284" width="54" height="46" rx="4" fill="#5f5847"/>
+        <g class="cap"><rect x="468" y="276" width="54" height="48" rx="4" fill="url(#gKey)" stroke="#8c836a" stroke-width="1"/></g>
+      </g>
+    </svg>
+    </div>
+
+    <!-- крупное управление -->
+    <div class="modes" id="modes" role="radiogroup" aria-label="Режим">
+      <button type="button" role="radio" data-mode="1">YELP</button>
+      <button type="button" role="radio" data-mode="3">STANDBY</button>
+      <button type="button" role="radio" data-mode="4">PA</button>
+    </div>
+
+    <div class="bigkeys">
+      <button type="button" class="bigkey" id="bigMan"><b>MAN</b><small id="manCap">ручная сирена</small></button>
+      <button type="button" class="bigkey" id="bigHorn"><b>HORN</b><small>ревун, пока держишь</small></button>
+    </div>
+
+    <button class="ptt" id="mic" hidden aria-label="PTT: держи и говори">
+      <i class="ptt-led" id="txLed"></i>
+      <span><b>PTT</b><small id="pttCap">держи и говори — голос в рупор</small></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11h-2Z"/></svg>
+    </button>
+    <p class="owner-note">Передача другим лицам запрещена владельцем.</p>
+  </main>
+
+  <div class="boot" id="boot" role="dialog" aria-label="Включение звука">
+    <div class="boot-in">
+      <img src="icons/icon-192.png" alt="" width="72" height="72">
+      <h1>HAZARD 7007</h1>
+      <p class="owner-note">Передача другим лицам запрещена владельцем.</p>
+      <p id="bootText">Пульт СГУ. Нажми кнопку — включится звук и пульт.</p>
+      <button type="button" class="boot-btn" id="bootBtn">ВКЛЮЧИТЬ</button>
+      <ul class="boot-tips">
+        <li>Громкость — кнопками сбоку на телефоне и ползунком в пульте.</li>
+        <li>Режим — кнопки YELP · STANDBY · PA. <b>MAN</b> и <b>HORN</b> — жми и держи.</li>
+      </ul>
+    </div>
+  </div>
+
+  <dialog class="sheet" id="settings">
+    <form method="dialog" class="sheet-in">
+      <header class="sheet-head">
+        <h2>Настройки</h2>
+        <button class="x" value="close" aria-label="Закрыть">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </header>
+
+      <section class="card">
+        <h3>Звук</h3>
+        <div id="variants"></div>
+        <p class="note">«Запись с блока» — звучат сами записи с видео настоящего Hazard 7007: WAIL, YELP, PHASER, HORN и ровный тон (из него ручная сирена и HI-LO). «Синтез» — те же тоны, сгенерированные по замерам с видео.</p>
+      </section>
+
+      <section class="card" hidden>
+        <h3>Громкая связь · PTT</h3>
+        <label class="line">
+          <span>Микрофон<small id="micState">выключен</small></span>
+          <input type="checkbox" class="sw" id="optMic">
+        </label>
+        <div class="mic-meter"><i id="micLevel"></i></div>
+        <label class="range">
+          <span>Усиление голоса <b id="micDbVal">+18 дБ</b></span>
+          <input type="range" id="micDb" min="0" max="36" step="1" value="18">
+        </label>
+        <p class="note">Если свистит — убавь усиление или отойди от колонки.</p>
+      </section>
+
+      <section class="card" hidden>
+        <h3>RADIO</h3>
+        <div class="line">
+          <span>Аудиофайл<small id="radioInfo">не выбран</small></span>
+          <span class="line-btns">
+            <label class="pill">Выбрать<input type="file" id="radioFile" accept="audio/*"></label>
+            <button type="button" class="pill ghost" id="btnRadioClear" aria-label="Убрать файл">✕</button>
+          </span>
         </div>
-      </div>
-      <button class="btn danger small" id="btnReset">Сбросить прогресс</button>
-      <button class="btn back" data-back>Назад</button>
-    </div>
-  </section>
+      </section>
 
-  <!-- Новый уровень -->
-  <section id="levelup" class="screen modal hidden">
-    <div class="lu-inner">
-      <h2 class="lu-title">НОВЫЙ УРОВЕНЬ</h2>
-      <div class="cards" id="cards"></div>
-      <div class="lu-foot">
-        <button class="btn small" id="btnReroll">Перебор (<span id="rerollN">1</span>)</button>
-      </div>
-    </div>
-  </section>
+      <section class="card">
+        <h3>Пульт</h3>
+        <label class="line"><span>Не гасить экран</span><input type="checkbox" class="sw" id="optWake" checked></label>
+        <label class="line"><span>Вибро-отклик</span><input type="checkbox" class="sw" id="optHaptic" checked></label>
+        <label class="line"><span>Щелчки переключателей</span><input type="checkbox" class="sw" id="optBeep" checked></label>
+      </section>
 
-  <!-- Сундук -->
-  <section id="chest" class="screen modal hidden">
-    <div class="chest-inner">
-      <div class="chest-anim" id="chestAnim"><div class="chest-box"></div><div class="chest-rays"></div></div>
-      <h2 class="lu-title gold">ТРОФЕЙ</h2>
-      <div class="chest-list" id="chestList"></div>
-      <button class="btn primary" id="btnChestOk">Забрать</button>
-    </div>
-  </section>
+      <details class="card help">
+        <summary>Как пользоваться</summary>
+        <dl class="howto">
+          <dt>⏻ / OFF/VOL</dt><dd>включить и выключить. Громкость — ползунок или ручка OFF/VOL.</dd>
+          <dt>Режим</dt><dd>кнопки под пультом или ручка справа.</dd>
+          <dt>HI-LO · YELP · WAIL</dt><dd>сирена воет сама.</dd>
+          <dt>MAN на сиренах</dt><dd>меняет тон: HI-LO → WAIL, YELP → PHASER, WAIL → YELP. Ещё раз — обратно (в ⚙ можно «пока держишь»).</dd>
+          <dt>MAN на STANDBY</dt><dd>ручная сирена: держишь — разгоняется, отпустил — спадает. Можно «Волк» (⚙).</dd>
+          <dt>MAN на PA</dt><dd>держи — разгон и трель, отпустил — спад.</dd>
+          <dt>HORN</dt><dd>ревун, пока держишь. Короткий тап — «кряк».</dd>
+          <dt>Нет звука?</dt><dd>прибавь громкость кнопками сбоку; проверь, что звук не ушёл в Bluetooth; закрой приложение свайпом и открой снова.</dd>
+        </dl>
+        <ul class="keys" id="keysHelp">
+          <li><kbd>F1</kbd>–<kbd>F6</kbd> режимы · <kbd>X</kbd> MAN · <kbd>C</kbd> HORN · <kbd>F9</kbd> питание · <kbd>Esc</kbd> стоп · <kbd>↑</kbd><kbd>↓</kbd> громкость</li>
+        </ul>
+      </details>
 
-  <!-- Пауза -->
-  <section id="pause" class="screen modal hidden">
-    <div class="panel">
-      <div class="panel-head"><h2>Пауза</h2></div>
-      <div class="build" id="pauseBuild"></div>
-      <div class="pause-stats" id="pauseStats"></div>
-      <button class="btn primary" id="btnResume">Продолжить</button>
-      <div class="menu-row">
-        <button class="btn" id="btnPauseSettings">Настройки</button>
-        <button class="btn danger" id="btnQuit">Сдаться</button>
-      </div>
-    </div>
-  </section>
+      <section class="card" id="installCard">
+        <h3>На экран «Домой»</h3>
+        <p class="note">Safari → «Поделиться» → «На экран Домой». После первого открытия работает без интернета.</p>
+      </section>
+      <p class="foot" id="offlineInfo">Проверяю офлайн-режим…</p>
+    </form>
+  </dialog>
 
-  <!-- Итоги -->
-  <section id="over" class="screen modal hidden">
-    <div class="panel wide">
-      <h2 class="over-title" id="overTitle">КОРАБЛЬ УНИЧТОЖЕН</h2>
-      <div class="over-sub" id="overSub"></div>
-      <div class="over-grid" id="overGrid"></div>
-      <div class="over-reward" id="overReward"></div>
-      <div class="dmg-table" id="dmgTable"></div>
-      <div class="menu-row">
-        <button class="btn primary" id="btnAgain">Ещё раз</button>
-        <button class="btn" id="btnMenu">В меню</button>
-      </div>
-    </div>
-  </section>
+  <input type="checkbox" switch id="hapticSwitch" class="haptic" tabindex="-1" aria-hidden="true">
+  <label for="hapticSwitch" id="hapticLabel" class="haptic" aria-hidden="true"></label>
 
-  <div id="toast"></div>
-  <noscript>Для игры нужен JavaScript.</noscript>
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/app.js"></script>
 </body>
 </html>
